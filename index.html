@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>StockFlow — Gestão de Inventário & Operações</title>
+  <title>Meu Armazém — Gestão de Inventário &amp; Operações</title>
 
   <!-- Tailwind CSS CDN -->
   <script src="https://cdn.tailwindcss.com"></script>
@@ -63,6 +63,7 @@
     ::-webkit-scrollbar-thumb:hover { background: #A3A3A3; }
     @media print {
       .no-print { display: none !important; }
+      body { background: #FFFFFF !important; }
     }
   </style>
 </head>
@@ -73,33 +74,24 @@
 
   <!-- GLOBAL MODAL -->
   <div id="global-modal-backdrop" class="hidden fixed inset-0 z-50 bg-black/40 backdrop-blur-[1px] flex items-center justify-center p-3 sm:p-4" onclick="if(event.target===this) closeModal()">
-    <div id="global-modal-box" class="bg-white border border-hairline w-full max-w-lg sm:max-w-xl max-h-[90vh] overflow-y-auto overflow-x-hidden shadow-editorial p-5 sm:p-7 rounded-sm"></div>
+    <div id="global-modal-box" class="bg-white border border-hairline w-full max-w-lg sm:max-w-2xl max-h-[90vh] overflow-y-auto overflow-x-hidden shadow-editorial p-5 sm:p-7 rounded-sm"></div>
   </div>
 
-  <!-- MAIN ROOT WITH VISIBLE FALLBACK -->
+  <!-- MAIN ROOT -->
   <div id="app-root" class="w-full max-w-full overflow-x-hidden min-h-screen flex flex-col">
     <div style="min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px;text-align:center;font-family:sans-serif;">
       <div>
-        <div style="display:inline-flex;align-items:center;justify-content:center;width:44px;height:44px;background:#0A0A0A;color:#FFF;font-weight:700;margin-bottom:12px;">SF</div>
-        <p style="font-size:14px;color:#525252;margin:0;">A carregar o StockFlow...</p>
+        <div style="display:inline-flex;align-items:center;justify-content:center;width:44px;height:44px;background:#0A0A0A;color:#FFF;font-weight:700;margin-bottom:12px;">MA</div>
+        <p style="font-size:14px;color:#525252;margin:0;">A carregar o Meu Armazém...</p>
       </div>
     </div>
   </div>
 
   <script>
     // =========================================================================
-    // 1. CONFIGURATION & CONSTANTS
+    // 1. CONFIGURATION & CONSTANTS (NO BILLING / NO CHECKOUT / NO PLANS)
     // =========================================================================
-    const STORAGE_KEY = 'stockflow_saas_v1_state';
-
-    const BILLING_CONFIG = {
-      planName: 'StockFlow Pro — Subscrição Mensal',
-      amount: 5480.99,
-      amountFormatted: '5.480,99 Kz',
-      entity: '10116',
-      reference: '927800558',
-      currency: 'AOA'
-    };
+    const STORAGE_KEY = 'meu_armazem_v2_state';
 
     const PROTECTED_ROUTES = [
       'dashboard', 'products', 'inventory', 'movements',
@@ -108,7 +100,7 @@
     ];
 
     // =========================================================================
-    // 2. SAFE HELPER FUNCTIONS
+    // 2. SAFE HELPERS
     // =========================================================================
     function generateId(prefix = 'id') {
       return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
@@ -185,21 +177,20 @@
       box.innerHTML = '';
     }
 
-    function copyToClipboard(text, label = 'Valor') {
+    function copyTextFallback(text, successMsg = 'Copiado para a área de transferência.') {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.left = '-9999px';
+      document.body.appendChild(ta);
+      ta.select();
       try {
-        const ta = document.createElement('textarea');
-        ta.value = text;
-        ta.style.position = 'fixed';
-        ta.style.opacity = '0';
-        document.body.appendChild(ta);
-        ta.focus();
-        ta.select();
         document.execCommand('copy');
-        document.body.removeChild(ta);
-        showToast(`${label} copiado: ${text}`, 'success');
+        showToast(successMsg, 'success');
       } catch (e) {
-        showToast(`Não foi possível copiar automaticamente: ${text}`, 'neutral');
+        showToast('Não foi possível copiar automaticamente.', 'error');
       }
+      document.body.removeChild(ta);
     }
 
     function renderLogo(size = 'md', subtitle = '') {
@@ -211,9 +202,9 @@
       const s = sizes[size] || sizes.md;
       return `
         <div class="inline-flex items-center gap-2.5 min-w-0 max-w-full">
-          <span class="${s.box} bg-ink text-white font-bold tracking-tighter flex items-center justify-center flex-shrink-0">SF</span>
+          <span class="${s.box} bg-ink text-white font-bold tracking-tighter flex items-center justify-center flex-shrink-0">MA</span>
           <div class="min-w-0 text-left">
-            <span class="${s.text} font-extrabold tracking-tight text-ink block leading-none truncate">StockFlow</span>
+            <span class="${s.text} font-extrabold tracking-tight text-ink block leading-none truncate">Meu Armazém</span>
             ${subtitle ? `<span class="text-[10px] uppercase tracking-[0.14em] text-muted block mt-0.5 truncate">${escapeHtml(subtitle)}</span>` : ''}
           </div>
         </div>
@@ -221,27 +212,26 @@
     }
 
     // =========================================================================
-    // 3. STATE & DEMO DATASET (LOCALSTORAGE PERSISTENCE)
+    // 3. STATE & DEMO DATASET
     // =========================================================================
     let state = {
       route: 'home',
-      billingStep: 'form',
       mobileMenuOpen: false,
       session: null,
-      prefillSignup: {},
       filters: {
         productSearch: '',
         productCategory: 'all',
-        productStockStatus: 'all',
         movementProduct: 'all',
         movementType: 'all',
-        movementDate: '',
-        supplierSearch: '',
-        customerSearch: ''
+        movementDate: ''
+      },
+      supabase: {
+        url: '',
+        anonKey: '',
+        connected: false
       },
       users: [],
       workspaces: [],
-      subscriptions: [],
       categories: [],
       suppliers: [],
       customers: [],
@@ -259,14 +249,14 @@
       const daysAgo = (n) => new Date(now.getTime() - n * 86400000).toISOString();
 
       const adminId = 'usr_admin_demo';
-      const wsId = 'ws_atelier_luanda';
+      const wsId = 'ws_meu_armazem';
 
       state.users = [
         {
           id: adminId,
           full_name: 'Administrador Demo',
-          email: 'admin@stockflow.pt',
-          password_hash: 'stockflow123',
+          email: 'admin@meuarmazem.ao',
+          password_hash: 'armazem123',
           is_platform_admin: true,
           created_at: daysAgo(30)
         }
@@ -276,36 +266,15 @@
         {
           id: wsId,
           owner_id: adminId,
-          business_name: 'Atelier Norte Comércio',
+          business_name: 'Meu Armazém Central',
           address: 'Av. Marginal, Luanda',
-          contact_email: 'admin@stockflow.pt',
+          contact_email: 'admin@meuarmazem.ao',
           contact_phone: '+244 927 800 558',
           store_currency: 'AOA',
           timezone: 'Africa/Luanda',
           default_low_stock_threshold: 5,
           allow_negative_stock: false,
           account_status: 'active',
-          created_at: daysAgo(30)
-        }
-      ];
-
-      state.subscriptions = [
-        {
-          id: 'sub_demo_active',
-          workspace_id: wsId,
-          plan_name: BILLING_CONFIG.planName,
-          amount: BILLING_CONFIG.amount,
-          currency: BILLING_CONFIG.currency,
-          entity: BILLING_CONFIG.entity,
-          reference: BILLING_CONFIG.reference,
-          transaction_id: 'TX-SF-DEMO01',
-          customer_name: 'Administrador Demo',
-          customer_email: 'admin@stockflow.pt',
-          customer_phone: '927800558',
-          status: 'active',
-          payment_status: 'paid',
-          due_date: null,
-          paid_at: daysAgo(29),
           created_at: daysAgo(30)
         }
       ];
@@ -318,7 +287,7 @@
 
       state.suppliers = [
         { id: 'sup_1', workspace_id: wsId, name: 'Têxteis Atlântico Lda', email: 'encomendas@texteisatlantico.ao', phone: '+244 923 111 222', address: 'Polo Industrial de Viana', notes: 'Entrega em 48h', archived: false },
-        { id: 'sup_2', workspace_id: wsId, name: 'Distribuidora Prime Moda', email: 'b2b@primemoda.pt', phone: '+351 220 400 100', address: 'Porto, Portugal', notes: 'Coleções sazonais', archived: false }
+        { id: 'sup_2', workspace_id: wsId, name: 'Distribuidora Prime Moda', email: 'b2b@primemoda.ao', phone: '+244 922 400 100', address: 'Talatona, Luanda', notes: 'Coleções sazonais', archived: false }
       ];
 
       state.customers = [
@@ -327,9 +296,9 @@
       ];
 
       state.products = [
-        { id: 'prd_1', workspace_id: wsId, category_id: 'cat_vest', supplier_id: 'sup_1', name: 'Camisola Algodão Oversized', description: 'Algodão orgânico 240g, corte editorial.', base_sku: 'CAM-OVR', barcode: '5601001001001', default_purchase_price: 8500, default_selling_price: 16900, min_stock_level: 5, archived: false, created_at: daysAgo(20) },
-        { id: 'prd_2', workspace_id: wsId, category_id: 'cat_calc', supplier_id: 'sup_2', name: 'Ténis Minimal Couro', description: 'Sola cosida em borracha natural.', base_sku: 'TEN-MIN', barcode: '5601001002002', default_purchase_price: 22000, default_selling_price: 42500, min_stock_level: 4, archived: false, created_at: daysAgo(18) },
-        { id: 'prd_3', workspace_id: wsId, category_id: 'cat_aces', supplier_id: 'sup_2', name: 'Tote Bag Lona Preta', description: 'Bolsa reforçada para uso diário.', base_sku: 'TOT-LON', barcode: '5601001003003', default_purchase_price: 4500, default_selling_price: 9800, min_stock_level: 5, archived: false, created_at: daysAgo(15) }
+        { id: 'prd_1', workspace_id: wsId, category_id: 'cat_vest', supplier_id: 'sup_1', name: 'Camisola Algodão Oversized', description: 'Algodão orgânico 240g, corte editorial.', base_sku: 'CAM-OVR', default_purchase_price: 8500, default_selling_price: 16900, min_stock_level: 5, archived: false, created_at: daysAgo(20) },
+        { id: 'prd_2', workspace_id: wsId, category_id: 'cat_calc', supplier_id: 'sup_2', name: 'Ténis Minimal Couro', description: 'Sola cosida em borracha natural.', base_sku: 'TEN-MIN', default_purchase_price: 22000, default_selling_price: 42500, min_stock_level: 4, archived: false, created_at: daysAgo(18) },
+        { id: 'prd_3', workspace_id: wsId, category_id: 'cat_aces', supplier_id: 'sup_2', name: 'Tote Bag Lona Preta', description: 'Bolsa reforçada para uso diário.', base_sku: 'TOT-LON', default_purchase_price: 4500, default_selling_price: 9800, min_stock_level: 5, archived: false, created_at: daysAgo(15) }
       ];
 
       state.variants = [
@@ -378,7 +347,7 @@
       ];
 
       state.teamMembers = [
-        { id: 'tm_1', workspace_id: wsId, user_id: adminId, name: 'Administrador Demo', email: 'admin@stockflow.pt', role: 'owner' }
+        { id: 'tm_1', workspace_id: wsId, user_id: adminId, name: 'Administrador Demo', email: 'admin@meuarmazem.ao', role: 'owner' }
       ];
 
       state.auditLogs = [
@@ -389,9 +358,9 @@
     function saveState() {
       try {
         const snapshot = {
+          supabase: state.supabase,
           users: state.users,
           workspaces: state.workspaces,
-          subscriptions: state.subscriptions,
           categories: state.categories,
           suppliers: state.suppliers,
           customers: state.customers,
@@ -406,7 +375,7 @@
         };
         localStorage.setItem(STORAGE_KEY, JSON.stringify(snapshot));
       } catch (e) {
-        // Ignore storage errors (e.g. private iframe)
+        // Ignore storage errors
       }
     }
 
@@ -422,10 +391,13 @@
           seedDemoData();
           return;
         }
+        if (parsed.supabase && typeof parsed.supabase === 'object') {
+          state.supabase = { ...state.supabase, ...parsed.supabase };
+        }
         [
-          'users', 'workspaces', 'subscriptions', 'categories', 'suppliers',
-          'customers', 'products', 'variants', 'purchases', 'sales',
-          'movements', 'teamMembers', 'auditLogs'
+          'users', 'workspaces', 'categories', 'suppliers', 'customers',
+          'products', 'variants', 'purchases', 'sales', 'movements',
+          'teamMembers', 'auditLogs'
         ].forEach(k => {
           if (Array.isArray(parsed[k])) state[k] = parsed[k];
         });
@@ -433,8 +405,7 @@
           const u = state.users.find(x => x.id === parsed.sessionUserId);
           if (u) {
             const ws = state.workspaces.find(w => w.owner_id === u.id) || state.workspaces[0];
-            const sub = state.subscriptions.find(s => s.workspace_id === ws.id);
-            state.session = { user: { id: u.id, email: u.email }, profile: u, workspace: ws, subscription: sub };
+            state.session = { user: { id: u.id, email: u.email }, profile: u, workspace: ws };
           }
         }
       } catch (e) {
@@ -446,6 +417,77 @@
     // 4. SELECTORS & ATOMIC STOCK LOGIC
     // =========================================================================
     function wsId() { return state.session?.workspace?.id; }
+
+    function getGamification() {
+      const id = wsId() || 'ws_meu_armazem';
+      if (!state.gamification[id]) {
+        state.gamification[id] = {
+          xp: 0,
+          streakDays: 1,
+          lastActiveDate: new Date().toISOString().slice(0, 10),
+          stats: { productsCreated: 0, salesRecorded: 0, purchasesReceived: 0, stockAdjustments: 0, exportsDone: 0 },
+          history: []
+        };
+      }
+      return state.gamification[id];
+    }
+
+    function computeLevelInfo(xp) {
+      const safeXp = Math.max(0, Number(xp || 0));
+      const level = Math.floor(safeXp / 250) + 1;
+      const levelFloor = (level - 1) * 250;
+      const nextFloor = level * 250;
+      const progressPct = Math.min(100, Math.round(((safeXp - levelFloor) / (nextFloor - levelFloor)) * 100));
+      const titles = ['Aprendiz de Estoque', 'Conferente Atento', 'Gestor de Prateleira', 'Mestre de Fluxo', 'Arquiteto do Armazém'];
+      return { level, title: titles[Math.min(titles.length - 1, level - 1)], xp: safeXp, toNext: nextFloor - safeXp, progressPct };
+    }
+
+    function awardXP(statKey, points, label) {
+      const g = getGamification();
+      const today = new Date().toISOString().slice(0, 10);
+      if (g.lastActiveDate !== today) {
+        const diffDays = Math.round((new Date(today) - new Date(g.lastActiveDate || today)) / 86400000);
+        g.streakDays = diffDays === 1 ? (g.streakDays || 1) + 1 : 1;
+        g.lastActiveDate = today;
+      }
+      if (statKey && g.stats && typeof g.stats[statKey] === 'number') g.stats[statKey] += 1;
+      const prevLevel = computeLevelInfo(g.xp).level;
+      g.xp += Number(points || 0);
+      const nextLevel = computeLevelInfo(g.xp).level;
+      g.history.unshift({ id: generateId('xp'), label, delta: points, created_at: new Date().toISOString() });
+      if (g.history.length > 25) g.history.length = 25;
+      if (nextLevel > prevLevel) {
+        showToast(`Subiu para o Nível ${nextLevel} (${computeLevelInfo(g.xp).title})! +${points} XP`, 'success');
+      }
+    }
+
+    function getMissionsAndBadges() {
+      const g = getGamification();
+      const s = g.stats || {};
+      const lowStockCount = getWsVariants().filter(v => Number(v.stock_quantity) <= Number(v.min_stock_level ?? 5)).length;
+
+      const missions = [
+        { id: 'm_prod', title: 'Catálogo em Movimento', desc: 'Cadastre pelo menos 3 produtos ativos.', current: Math.min(3, getWsProducts().length), target: 3, reward: '+80 XP' },
+        { id: 'm_sale', title: 'Caixa Afiado', desc: 'Registe 3 vendas com dedução automática.', current: Math.min(3, s.salesRecorded || 0), target: 3, reward: '+120 XP' },
+        { id: 'm_pur', title: 'Reposição Pontual', desc: 'Receba 2 ordens de compra de fornecedores.', current: Math.min(2, s.purchasesReceived || 0), target: 2, reward: '+100 XP' },
+        { id: 'm_exp', title: 'Auditoria Portátil', desc: 'Exporte 1 relatório CSV de vendas.', current: Math.min(1, s.exportsDone || 0), target: 1, reward: '+60 XP' }
+      ];
+
+      const badges = [
+        { id: 'b_start', name: 'Primeiro Passo', desc: 'Workspace ativo no Meu Armazém', unlocked: true },
+        { id: 'b_curador', name: 'Curador de SKU', desc: '3+ produtos registados', unlocked: getWsProducts().length >= 3 },
+        { id: 'b_vendedor', name: 'Ritmo de Venda', desc: '2+ vendas concluídas', unlocked: (s.salesRecorded || 0) >= 2 },
+        { id: 'b_abastecedor', name: 'Abastecedor', desc: '1+ compra rececionada', unlocked: (s.purchasesReceived || 0) >= 1 },
+        { id: 'b_sentinela', name: 'Sentinela Zero Falhas', desc: 'Sem alertas de stock baixo', unlocked: lowStockCount === 0 && getWsVariants().length > 0 },
+        { id: 'b_analista', name: 'Analista CSV', desc: 'Exportou relatório CSV', unlocked: (s.exportsDone || 0) >= 1 }
+      ];
+
+      return { missions, badges };
+    }
+
+    // =========================================================================
+    // 5. SELECTORS & ATOMIC STOCK LOGIC
+    // =========================================================================
     function getWsCategories() { return state.categories.filter(c => c.workspace_id === wsId()); }
     function getWsSuppliers() { return state.suppliers.filter(s => s.workspace_id === wsId() && !s.archived); }
     function getWsCustomers() { return state.customers.filter(c => c.workspace_id === wsId() && !c.archived); }
@@ -474,12 +516,7 @@
     }
 
     function logAudit(action) {
-      state.auditLogs.unshift({
-        id: generateId('aud'),
-        workspace_id: wsId() || 'platform',
-        action,
-        created_at: new Date().toISOString()
-      });
+      state.auditLogs.unshift({ id: generateId('aud'), workspace_id: wsId() || 'platform', action, created_at: new Date().toISOString() });
     }
 
     function applyStockMovement({ variantId, movementType, quantityDelta, reason }) {
@@ -494,15 +531,9 @@
       }
       v.stock_quantity = nextQty;
       state.movements.unshift({
-        id: generateId('mov'),
-        workspace_id: wsId(),
-        variant_id: v.id,
-        movement_type: movementType,
-        quantity_delta: delta,
-        balance_after: nextQty,
-        reason: reason || 'Ajuste de inventário',
-        created_by: state.session.profile.full_name,
-        created_at: new Date().toISOString()
+        id: generateId('mov'), workspace_id: wsId(), variant_id: v.id, movement_type: movementType,
+        quantity_delta: delta, balance_after: nextQty, reason: reason || 'Ajuste de inventário',
+        created_by: state.session.profile.full_name, created_at: new Date().toISOString()
       });
     }
 
@@ -521,65 +552,38 @@
       const grossProfit = sales.reduce((a, s) => a + (Number(s.total_amount || 0) - Number(s.total_cost || 0)), 0);
       const lowStock = variants.filter(v => Number(v.stock_quantity) <= Number(v.min_stock_level ?? 5));
 
-      const sellerMap = {};
-      sales.forEach(s => (s.items || []).forEach(i => {
-        const key = i.label || i.variant_id;
-        if (!sellerMap[key]) sellerMap[key] = { name: key, units: 0, revenue: 0 };
-        sellerMap[key].units += Number(i.quantity || 0);
-        sellerMap[key].revenue += Number(i.quantity || 0) * Number(i.unit_price || 0);
-      }));
-      const bestSelling = Object.values(sellerMap).sort((a, b) => b.units - a.units).slice(0, 4);
-
-      return { totalProducts: products.length, totalUnits, totalPurchaseValue, estimatedRetailValue, todaysSales, monthlySales, grossProfit, lowStock, bestSelling };
+      return { totalProducts: products.length, totalUnits, totalPurchaseValue, estimatedRetailValue, todaysSales, monthlySales, grossProfit, lowStock };
     }
 
     // =========================================================================
-    // 5. ROUTING & GATEKEEPER
+    // 6. ROUTING & AUTH
     // =========================================================================
     function navigate(route) {
       state.mobileMenuOpen = false;
-      if ((PROTECTED_ROUTES.includes(route) || route === 'billing') && !state.session) {
-        showToast('Inicie sessão para aceder à plataforma.', 'error');
+      if (PROTECTED_ROUTES.includes(route) && !state.session) {
+        showToast('Inicie sessão para aceder ao Meu Armazém.', 'error');
         state.route = 'login';
         render();
         return;
       }
-
-      if (state.session && PROTECTED_ROUTES.includes(route)) {
-        const sub = state.subscriptions.find(s => s.workspace_id === state.session.workspace.id) || state.session.subscription;
-        state.session.subscription = sub;
-        const isAdmin = Boolean(state.session.profile?.is_platform_admin);
-
-        if (route === 'admin' && !isAdmin) {
-          showToast('Acesso restrito a administradores.', 'error');
-          state.route = sub?.status === 'active' ? 'dashboard' : 'billing';
-          render();
-          return;
-        }
-        if (route !== 'admin' && sub?.status !== 'active') {
-          showToast('Conclua o pagamento por referência para desbloquear o painel.', 'neutral');
-          state.route = 'billing';
-          render();
-          return;
-        }
+      if (route === 'admin' && !state.session?.profile?.is_platform_admin) {
+        showToast('Acesso restrito a administradores.', 'error');
+        state.route = 'dashboard';
+        render();
+        return;
       }
-
       state.route = route;
       window.scrollTo({ top: 0, behavior: 'smooth' });
       render();
     }
 
-    // =========================================================================
-    // 6. AUTHENTICATION & BILLING HANDLERS
-    // =========================================================================
     function loginAsDemoAdmin() {
-      const admin = state.users.find(u => u.email === 'admin@stockflow.pt');
+      const admin = state.users.find(u => u.email === 'admin@meuarmazem.ao') || state.users[0];
       if (!admin) return;
       const ws = state.workspaces.find(w => w.owner_id === admin.id) || state.workspaces[0];
-      const sub = state.subscriptions.find(s => s.workspace_id === ws.id);
-      state.session = { user: { id: admin.id, email: admin.email }, profile: admin, workspace: ws, subscription: sub };
+      state.session = { user: { id: admin.id, email: admin.email }, profile: admin, workspace: ws };
       saveState();
-      showToast('Sessão iniciada como Administrador Demo.', 'success');
+      showToast('Sessão iniciada no Meu Armazém.', 'success');
       navigate('dashboard');
     }
 
@@ -609,17 +613,9 @@
         contact_phone: '', store_currency: storeCurrency, timezone: 'Africa/Luanda',
         default_low_stock_threshold: 5, allow_negative_stock: false, account_status: 'active', created_at: new Date().toISOString()
       };
-      const subscription = {
-        id: generateId('sub'), workspace_id: newWsId, plan_name: BILLING_CONFIG.planName,
-        amount: BILLING_CONFIG.amount, currency: BILLING_CONFIG.currency,
-        entity: BILLING_CONFIG.entity, reference: BILLING_CONFIG.reference,
-        transaction_id: null, customer_name: fullName, customer_email: email, customer_phone: '',
-        status: 'inactive', payment_status: 'unpaid', due_date: null, paid_at: null, created_at: new Date().toISOString()
-      };
 
       state.users.push(profile);
       state.workspaces.push(workspace);
-      state.subscriptions.push(subscription);
       state.categories.push(
         { id: generateId('cat'), workspace_id: newWsId, name: 'Vestuário' },
         { id: generateId('cat'), workspace_id: newWsId, name: 'Calçado' },
@@ -627,12 +623,11 @@
       );
       state.teamMembers.push({ id: generateId('tm'), workspace_id: newWsId, user_id: userId, name: fullName, email, role: 'owner' });
 
-      state.session = { user: { id: userId, email }, profile, workspace, subscription };
-      state.billingStep = 'form';
+      state.session = { user: { id: userId, email }, profile, workspace: workspace };
       logAudit(`USER_REGISTERED: ${email}`);
       saveState();
-      showToast('Conta criada! Gere a sua referência para ativar o StockFlow.', 'success');
-      navigate('billing');
+      showToast('Conta criada! Bem-vindo ao Meu Armazém.', 'success');
+      navigate('dashboard');
     }
 
     function handleLogin(e) {
@@ -645,16 +640,10 @@
         return;
       }
       const ws = state.workspaces.find(w => w.owner_id === profile.id) || state.workspaces[0];
-      const sub = state.subscriptions.find(s => s.workspace_id === ws.id);
-      state.session = { user: { id: profile.id, email: profile.email }, profile, workspace: ws, subscription: sub };
+      state.session = { user: { id: profile.id, email: profile.email }, profile, workspace: ws };
       saveState();
-      if (sub?.status === 'active') {
-        showToast(`Bem-vindo, ${profile.full_name}.`, 'success');
-        navigate('dashboard');
-      } else {
-        state.billingStep = sub?.status === 'pending' ? 'pending' : 'form';
-        navigate('billing');
-      }
+      showToast(`Bem-vindo, ${profile.full_name}.`, 'success');
+      navigate('dashboard');
     }
 
     function handleLogout() {
@@ -664,64 +653,8 @@
       navigate('home');
     }
 
-    function handleGenerateReference(e) {
-      e.preventDefault();
-      if (!state.session) return;
-      const f = e.target;
-      const sub = state.subscriptions.find(s => s.workspace_id === wsId());
-      if (!sub) return;
-
-      const due = new Date();
-      due.setDate(due.getDate() + 3);
-      const txCode = `TX-SF-${Math.random().toString(36).slice(2, 8).toUpperCase()}`;
-
-      sub.customer_name = f.customer_name.value.trim();
-      sub.customer_email = f.customer_email.value.trim();
-      sub.customer_phone = f.customer_phone.value.trim();
-      sub.entity = BILLING_CONFIG.entity;
-      sub.reference = BILLING_CONFIG.reference;
-      sub.transaction_id = txCode;
-      sub.due_date = due.toISOString();
-      sub.status = 'pending';
-      sub.payment_status = 'pending';
-
-      state.session.subscription = sub;
-      state.billingStep = 'pending';
-      logAudit(`REFERENCE_GENERATED: ${txCode}`);
-      saveState();
-      showToast('Referência gerada. Efetue o pagamento no Multicaixa.', 'success');
-      render();
-    }
-
-    function adminVerifySubscription(targetWsId) {
-      const sub = state.subscriptions.find(s => s.workspace_id === targetWsId);
-      if (!sub) return;
-      sub.status = 'active';
-      sub.payment_status = 'paid';
-      sub.paid_at = new Date().toISOString();
-      if (state.session?.workspace?.id === targetWsId) {
-        state.session.subscription = sub;
-      }
-      logAudit(`ADMIN_ACTIVATED_WS: ${targetWsId}`);
-      saveState();
-      showToast('Pagamento confirmado e workspace ativado!', 'success');
-      render();
-    }
-
-    function adminToggleSuspension(targetWsId) {
-      const ws = state.workspaces.find(w => w.id === targetWsId);
-      const sub = state.subscriptions.find(s => s.workspace_id === targetWsId);
-      if (!ws) return;
-      ws.account_status = ws.account_status === 'active' ? 'suspended' : 'active';
-      if (sub && ws.account_status === 'suspended') sub.status = 'suspended';
-      logAudit(`ADMIN_TOGGLED_WS: ${targetWsId} -> ${ws.account_status}`);
-      saveState();
-      showToast(`Conta alterada para: ${ws.account_status}`, 'neutral');
-      render();
-    }
-
     // =========================================================================
-    // 7. PUBLIC PAGES
+    // 7. PUBLIC NAVIGATION, FOOTER & PAGES (WITH "SOBRE NÓS" IN HAMBURGER MENU)
     // =========================================================================
     function renderPublicHeader() {
       const navBtn = (id, label) => `<button onclick="navigate('${id}')" class="text-xs tracking-wide whitespace-nowrap ${state.route === id ? 'text-ink font-semibold underline underline-offset-8' : 'text-slate hover:text-ink'}">${label}</button>`;
@@ -732,24 +665,30 @@
             <nav class="hidden md:flex items-center gap-6 lg:gap-8 flex-shrink-0">
               ${navBtn('features', 'Funcionalidades')}
               ${navBtn('how-it-works', 'Como Funciona')}
+              ${navBtn('about', 'Sobre Nós')}
               ${navBtn('contact', 'Contacto')}
               ${state.session
-                ? `<button onclick="navigate('${state.session.subscription?.status === 'active' ? 'dashboard' : 'billing'}')" class="bg-ink text-white text-xs font-semibold uppercase tracking-wider px-5 py-2.5 whitespace-nowrap hover:bg-charcoal">Aceder à App</button>`
+                ? `<button onclick="navigate('dashboard')" class="bg-ink text-white text-xs font-semibold uppercase tracking-wider px-5 py-2.5 whitespace-nowrap hover:bg-charcoal">Abrir Painel</button>`
                 : `${navBtn('login', 'Entrar')}<button onclick="navigate('signup')" class="bg-ink text-white text-xs font-semibold uppercase tracking-wider px-5 py-2.5 whitespace-nowrap hover:bg-charcoal">Criar Conta</button>`
               }
             </nav>
-            <button onclick="state.mobileMenuOpen=!state.mobileMenuOpen; render();" class="md:hidden p-2 border border-hairline text-ink flex-shrink-0" aria-label="Menu">
+            <button onclick="state.mobileMenuOpen=!state.mobileMenuOpen; render();" class="md:hidden p-2 border border-hairline text-ink flex-shrink-0" aria-label="Abrir menu">
               <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="square" stroke-width="1.75" d="M4 7h16M4 12h16M4 17h16"/></svg>
             </button>
           </div>
           ${state.mobileMenuOpen ? `
-            <div class="md:hidden border-t border-hairline bg-white px-4 py-4 flex flex-col gap-3">
-              <button onclick="navigate('features')" class="text-left text-sm py-1">Funcionalidades</button>
-              <button onclick="navigate('how-it-works')" class="text-left text-sm py-1">Como Funciona</button>
-              <button onclick="navigate('contact')" class="text-left text-sm py-1">Contacto</button>
-              <hr class="border-hairline" />
+            <div class="md:hidden border-t border-hairline bg-white px-4 py-4 flex flex-col gap-2.5">
+              <button onclick="navigate('home')" class="text-left text-sm py-1.5 ${state.route === 'home' ? 'font-semibold underline' : ''}">Início</button>
+              <button onclick="navigate('features')" class="text-left text-sm py-1.5 ${state.route === 'features' ? 'font-semibold underline' : ''}">Funcionalidades</button>
+              <button onclick="navigate('how-it-works')" class="text-left text-sm py-1.5 ${state.route === 'how-it-works' ? 'font-semibold underline' : ''}">Como Funciona</button>
+              <div class="border-t border-hairline pt-2 mt-1">
+                <span class="text-[10px] font-bold uppercase tracking-widest text-muted block px-1 mb-1">Institucional</span>
+                <button onclick="navigate('about')" class="w-full text-left text-sm py-1.5 px-2 bg-surface/70 border border-hairline font-medium ${state.route === 'about' ? 'border-ink font-semibold' : ''}">Sobre Nós</button>
+              </div>
+              <button onclick="navigate('contact')" class="text-left text-sm py-1.5 ${state.route === 'contact' ? 'font-semibold underline' : ''}">Contacto</button>
+              <hr class="border-hairline my-1" />
               ${state.session
-                ? `<button onclick="navigate('${state.session.subscription?.status === 'active' ? 'dashboard' : 'billing'}')" class="w-full bg-ink text-white text-xs font-semibold uppercase py-3">Aceder à App</button>`
+                ? `<button onclick="navigate('dashboard')" class="w-full bg-ink text-white text-xs font-semibold uppercase py-3">Abrir Painel</button>`
                 : `<button onclick="navigate('login')" class="w-full border border-ink text-ink text-xs font-semibold uppercase py-3">Entrar</button><button onclick="navigate('signup')" class="w-full bg-ink text-white text-xs font-semibold uppercase py-3">Criar Conta</button>`
               }
             </div>
@@ -762,10 +701,11 @@
       return `
         <footer class="w-full max-w-full bg-white border-t border-hairline mt-auto">
           <div class="max-w-6xl mx-auto px-4 sm:px-8 py-12 flex flex-col sm:flex-row items-center justify-between gap-4 text-[11px] uppercase tracking-widest text-muted">
-            <span>© ${new Date().getFullYear()} StockFlow — Gestão de Inventário</span>
+            <span>© ${new Date().getFullYear()} Meu Armazém — Gestão de Inventário</span>
             <div class="flex flex-wrap gap-5 justify-center">
               <button onclick="navigate('features')" class="hover:text-ink">Funcionalidades</button>
               <button onclick="navigate('how-it-works')" class="hover:text-ink">Como Funciona</button>
+              <button onclick="navigate('about')" class="hover:text-ink">Sobre Nós</button>
               <button onclick="navigate('contact')" class="hover:text-ink">Contacto</button>
             </div>
           </div>
@@ -777,38 +717,173 @@
       return `
         ${renderPublicHeader()}
         <main class="flex-1 w-full max-w-full overflow-x-hidden">
-          <section class="bg-white border-b border-hairline">
-            <div class="max-w-6xl mx-auto px-4 sm:px-8 py-16 sm:py-24">
-              <div class="max-w-2xl">
-                <p class="font-editorial text-xl sm:text-3xl text-charcoal mb-2">Gestão de inventário sem ruído.</p>
-                <h1 class="text-4xl sm:text-7xl font-extrabold tracking-tight text-ink leading-[1.05] mb-6">StockFlow.</h1>
-                <p class="font-editorial text-base sm:text-xl text-slate leading-relaxed mb-8">
-                  Domine variantes de vestuário, entradas de fornecedores, vendas e margem bruta real numa plataforma minimalista e rápida.
+          <section class="max-w-6xl mx-auto px-4 sm:px-8 pt-12 pb-16 sm:pt-20 sm:pb-24">
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-center">
+              <div class="lg:col-span-6 min-w-0">
+                <p class="font-editorial text-xl sm:text-2xl text-charcoal mb-3">A arte do controlo de inventário.</p>
+                <h1 class="text-4xl sm:text-6xl font-extrabold tracking-tight text-ink leading-[1.04] mb-6">
+                  Stock exato.<br/>Operação fluida.
+                </h1>
+                <p class="font-editorial text-base sm:text-lg text-slate leading-relaxed mb-8 max-w-xl">
+                  Gerencie produtos, variantes, compras, vendas e movimentos em tempo real — com navegação limpa e controlo direto no <strong>Meu Armazém</strong>.
                 </p>
-                <div class="flex flex-wrap items-center gap-3 sm:gap-4">
-                  <button onclick="navigate('signup')" class="bg-ink text-white text-xs font-semibold uppercase tracking-[0.16em] px-6 sm:px-8 py-3.5 hover:bg-charcoal">Criar Conta</button>
-                  <button onclick="loginAsDemoAdmin()" class="border border-ink text-ink text-xs font-semibold uppercase tracking-[0.14em] px-5 sm:px-7 py-3.5 hover:bg-surface">Explorar Demo (Admin)</button>
+                <div class="flex flex-wrap items-center gap-3">
+                  <button onclick="navigate('signup')" class="bg-ink text-white text-xs font-semibold uppercase tracking-wider px-7 py-4 hover:bg-charcoal">Começar Agora</button>
+                  <button onclick="loginAsDemoAdmin()" class="border border-ink text-ink text-xs font-semibold uppercase tracking-wider px-6 py-4 hover:bg-surface">Explorar Demo</button>
+                </div>
+              </div>
+
+              <div class="lg:col-span-6 min-w-0 lg:pl-8">
+                <div class="space-y-7 py-2">
+                  <svg class="w-full max-w-md h-auto text-ink/80" viewBox="0 0 420 120" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+                    <line x1="0" y1="96" x2="420" y2="96" stroke="currentColor" stroke-width="1" stroke-opacity="0.25" />
+                    <path d="M24 96V44L92 18L160 44V96" stroke="currentColor" stroke-width="1.25" />
+                    <path d="M128 96V56L196 32L264 56V96" stroke="currentColor" stroke-width="1.25" stroke-opacity="0.7" />
+                    <path d="M240 96V64L308 42L376 64V96" stroke="currentColor" stroke-width="1.25" stroke-opacity="0.45" />
+                    <line x1="56" y1="96" x2="56" y2="62" stroke="currentColor" stroke-width="1" stroke-opacity="0.35" />
+                    <line x1="128" y1="96" x2="128" y2="56" stroke="currentColor" stroke-width="1" stroke-opacity="0.35" />
+                    <line x1="288" y1="96" x2="288" y2="68" stroke="currentColor" stroke-width="1" stroke-opacity="0.35" />
+                  </svg>
+                  <blockquote class="font-editorial italic text-2xl sm:text-3xl text-ink leading-snug max-w-md">
+                    “Cada prateleira conta uma história; quando o registo é exato, o crescimento deixa de ser acaso.”
+                  </blockquote>
+                  <div class="flex flex-wrap items-center gap-x-6 gap-y-2 text-[11px] uppercase tracking-[0.16em] text-muted">
+                    <span>Rastreabilidade por SKU</span>
+                    <span>Movimentos Auditáveis</span>
+                    <span>Operação Sem Ruído</span>
+                  </div>
                 </div>
               </div>
             </div>
           </section>
 
-          <section class="bg-surface py-16 sm:py-20">
+          <section class="border-t border-hairline bg-surface py-14 sm:py-16">
             <div class="max-w-6xl mx-auto px-4 sm:px-8 grid grid-cols-1 md:grid-cols-3 gap-6">
-              <div class="min-w-0 bg-white border border-hairline p-6">
-                <h3 class="text-base font-bold text-ink mb-2">Variantes &amp; SKUs</h3>
-                <p class="font-editorial text-sm text-slate leading-relaxed">Controle tamanhos, cores e quantidades mínimas com stock independente.</p>
+              <div class="bg-white border border-hairline p-6">
+                <span class="text-xs font-mono text-muted">01</span>
+                <h3 class="text-base font-bold text-ink mt-2 mb-2">Variantes &amp; SKUs</h3>
+                <p class="font-editorial text-sm text-slate">Tamanhos, cores, preços de compra e venda com alertas de stock mínimo.</p>
               </div>
-              <div class="min-w-0 bg-white border border-hairline p-6">
-                <h3 class="text-base font-bold text-ink mb-2">Vendas &amp; Recibos</h3>
-                <p class="font-editorial text-sm text-slate leading-relaxed">Dedução automática de stock no momento da venda e recibos prontos a imprimir.</p>
+              <div class="bg-white border border-hairline p-6">
+                <span class="text-xs font-mono text-muted">02</span>
+                <h3 class="text-base font-bold text-ink mt-2 mb-2">Dedução Atómica</h3>
+                <p class="font-editorial text-sm text-slate">Vendas e compras atualizam o livro-razão sem duplicações nem falhas.</p>
               </div>
-              <div class="min-w-0 bg-white border border-hairline p-6">
-                <h3 class="text-base font-bold text-ink mb-2">Subscrição Multicaixa</h3>
-                <p class="font-editorial text-sm text-slate leading-relaxed">Ativação simples por Referência Multicaixa (${BILLING_CONFIG.amountFormatted}/mês).</p>
+              <div class="bg-white border border-hairline p-6">
+                <span class="text-xs font-mono text-muted">03</span>
+                <h3 class="text-base font-bold text-ink mt-2 mb-2">Relatórios &amp; Auditoria</h3>
+                <p class="font-editorial text-sm text-slate">Exportação CSV, recibos imprimíveis e histórico completo por utilizador.</p>
               </div>
             </div>
           </section>
+        </main>
+        ${renderPublicFooter()}
+      `;
+    }
+
+    function renderAboutContent() {
+      const values = [
+        ['Clareza Operacional', 'Dados exatos de stock, custo e venda sem folhas dispersas nem ambiguidades.'],
+        ['Rastreabilidade Total', 'Cada entrada, saída ou ajuste fica registado com saldo, motivo e responsável.'],
+        ['Disciplina Gamificada', 'Transformamos rotinas exigentes em missões curtas, XP e sequências reais.'],
+        ['Soberania do Negócio', 'Ferramenta direta, sem bloqueios artificiais nem fricção no balcão.']
+      ];
+
+      const benefits = [
+        'Redução drástica de ruturas de stock em variantes de maior rotação.',
+        'Cálculo imediato de margem bruta por venda, desconto e custo de reposição.',
+        'Receção idempotente de compras que evita duplicações no inventário.',
+        'Histórico auditável para conferência de caixa, devoluções e equipa.',
+        'Exportação CSV rápida para contabilidade e análise periódica.'
+      ];
+
+      const angolaRisks = [
+        { title: 'Rupturas de Stock em Ciclos Longos', desc: 'Sem alertas preventivos, lojas que dependem de reposição demorada perdem vendas diretas durante semanas.' },
+        { title: 'Câmbio, Importação e Custo de Reposição', desc: 'Em Angola, onde o custo de importar e desalfandegar oscila, vender sem rastrear custo real corrói o capital de giro.' },
+        { title: 'Desvio e Perda de Inventário', desc: 'A ausência de livro-razão por variante dificulta identificar quebras, extravios ou ajustes não autorizados no armazém.' },
+        { title: 'Falta de Auditoria no Balcão e Vendas a Prazo', desc: 'Sem recibos e registo consistente, conciliar pagamentos em Kz, transferências e clientes recorrentes torna-se opaco.' },
+        { title: 'Perda de Margem Competitiva', desc: 'Empresas sem visibilidade de margem bruta acabam por copiar preços de concorrentes e operar no prejuízo.' }
+      ];
+
+      return `
+        <section class="border-b border-hairline pb-8 mb-8">
+          <p class="font-editorial text-lg sm:text-2xl text-charcoal mb-2">Sobre Nós</p>
+          <h2 class="text-3xl sm:text-5xl font-extrabold tracking-tight text-ink leading-tight mb-4">Precisão de armazém feita para o ritmo real.</h2>
+          <p class="font-editorial text-base sm:text-lg text-slate max-w-3xl leading-relaxed">
+            O <strong>Meu Armazém</strong> nasceu para dar às equipas comerciais e logísticas um controlo rigoroso sobre variantes, compras, vendas e desempenho diário.
+          </p>
+        </section>
+
+        <section class="border-2 border-ink bg-surface p-6 sm:p-8 mb-8">
+          <span class="text-[11px] font-bold uppercase tracking-[0.16em] text-muted block mb-2">Principal Benefício</span>
+          <h3 class="text-xl sm:text-2xl font-bold text-ink mb-3">Visibilidade única entre stock físico, custo de reposição e lucro real em cada movimento.</h3>
+          <p class="font-editorial text-sm sm:text-base text-slate leading-relaxed max-w-3xl">
+            Quando o balcão, o armazém e a contabilidade partilham a mesma verdade atómica, o gestor deixa de adivinhar o que tem disponível e passa a decidir compras e promoções com margem protegida.
+          </p>
+        </section>
+
+        <section class="grid grid-cols-1 lg:grid-cols-12 gap-6 mb-8">
+          <div class="lg:col-span-5 min-w-0 border border-hairline bg-white p-6">
+            <span class="text-[11px] font-bold uppercase tracking-[0.16em] text-muted block mb-2">Objetivo</span>
+            <h3 class="text-lg font-bold text-ink mb-3">Eliminar o ponto cego operacional.</h3>
+            <p class="font-editorial text-sm text-slate leading-relaxed">
+              Unificar catálogo por variantes, receção de compras, emissão de recibos e engajamento da equipa num fluxo simples que qualquer colaborador domina no primeiro dia.
+            </p>
+          </div>
+
+          <div class="lg:col-span-7 min-w-0 border border-hairline bg-white p-6">
+            <span class="text-[11px] font-bold uppercase tracking-[0.16em] text-muted block mb-2">Benefícios</span>
+            <h3 class="text-lg font-bold text-ink mb-4">O que muda na operação diária</h3>
+            <ul class="space-y-2.5 text-xs sm:text-sm text-charcoal">
+              ${benefits.map(b => `<li class="flex items-start gap-2.5"><span class="font-mono font-bold text-ink flex-shrink-0">&mdash;</span><span class="min-w-0">${escapeHtml(b)}</span></li>`).join('')}
+            </ul>
+          </div>
+        </section>
+
+        <section class="mb-8">
+          <div class="flex items-baseline justify-between gap-4 mb-4">
+            <h3 class="text-lg sm:text-xl font-bold text-ink">Valores</h3>
+            <span class="text-[11px] uppercase tracking-widest text-muted">Princípios do Meu Armazém</span>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            ${values.map(([t, d], i) => `
+              <div class="min-w-0 border border-hairline bg-white p-5">
+                <span class="text-[11px] font-mono text-muted">0${i + 1}</span>
+                <h4 class="text-sm font-bold text-ink mt-1.5 mb-2">${escapeHtml(t)}</h4>
+                <p class="font-editorial text-xs sm:text-sm text-slate leading-relaxed">${escapeHtml(d)}</p>
+              </div>
+            `).join('')}
+          </div>
+        </section>
+
+        <section class="border border-hairline bg-white p-6 sm:p-8">
+          <div class="max-w-3xl mb-6">
+            <span class="text-[11px] font-bold uppercase tracking-[0.16em] text-red-900 block mb-2">Risco Operacional</span>
+            <h3 class="text-xl sm:text-2xl font-bold text-ink mb-2">Desvantagens de não ter na empresa ou no mundo angolano</h3>
+            <p class="font-editorial text-sm text-slate leading-relaxed">
+              Operar sem um sistema estruturado expõe o negócio a fricções que se agravam no contexto angolano — prazos logísticos extensos, pressão cambial, reposição cara e necessidade de conferência rigorosa.
+            </p>
+          </div>
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+            ${angolaRisks.map((r, i) => `
+              <div class="min-w-0 border border-hairline bg-surface/60 p-4">
+                <div class="flex items-center gap-2 mb-1.5">
+                  <span class="text-[10px] font-mono font-bold px-1.5 py-0.5 bg-ink text-white">R${i + 1}</span>
+                  <h4 class="text-sm font-bold text-ink">${escapeHtml(r.title)}</h4>
+                </div>
+                <p class="text-xs text-slate leading-relaxed">${escapeHtml(r.desc)}</p>
+              </div>
+            `).join('')}
+          </div>
+        </section>
+      `;
+    }
+
+    function renderAboutPage() {
+      return `
+        ${renderPublicHeader()}
+        <main class="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-8 py-12 sm:py-16 overflow-x-hidden">
+          ${renderAboutContent()}
         </main>
         ${renderPublicFooter()}
       `;
@@ -821,7 +896,8 @@
         ['Movimentos Auditáveis', 'Livro-razão cronológico com responsável, saldo e motivo.'],
         ['Vendas & Recibos', 'Registo multi-artigo com dedução atómica e impressão de recibo.'],
         ['Compras & Fornecedores', 'Receção idempotente que incrementa o stock uma única vez.'],
-        ['Relatórios & CSV', 'Vendas por período, valorização, lucro bruto e exportação CSV.']
+        ['Relatórios & CSV', 'Valorização financeira, margem bruta e exportação imediata.'],
+        ['Multi-Equipa & RLS', 'Gestão de membros, definições e documentação SQL/Supabase.']
       ];
       return `
         ${renderPublicHeader()}
@@ -844,23 +920,17 @@
 
     function renderHowItWorksPage() {
       const steps = [
-        ['01', 'Crie a sua conta', 'Registe a sua empresa em segundos.'],
-        ['02', 'Gere a referência Multicaixa', `Pague ${BILLING_CONFIG.amountFormatted} com a Entidade ${BILLING_CONFIG.entity} e Referência ${BILLING_CONFIG.reference}.`],
-        ['03', 'Ative o painel', 'Assim que confirmado, todos os módulos ficam desbloqueados.'],
-        ['04', 'Gira o seu inventário', 'Adicione produtos, vendas, compras e exporte relatórios.']
+        ['01', 'Crie a sua conta', 'Registe o seu armazém em segundos, sem cobranças nem bloqueios.'],
+        ['02', 'Cadastre produtos e variantes', 'Defina SKUs, preços de compra, venda e stock inicial.'],
+        ['03', 'Opere compras e vendas', 'O inventário atualiza-se automaticamente e a equipa acumula XP.'],
+        ['04', 'Acompanhe relatórios e níveis', 'Exporte CSV, resolva alertas de stock baixo e desbloqueie emblemas.']
       ];
       return `
         ${renderPublicHeader()}
         <main class="flex-1 max-w-4xl w-full mx-auto px-4 sm:px-8 py-14 sm:py-20">
           <h1 class="text-3xl sm:text-5xl font-bold text-ink mb-8">Como Funciona</h1>
           <div class="space-y-6 border-l border-ink pl-6">
-            ${steps.map(s => `
-              <div>
-                <span class="text-xs font-mono font-bold text-muted">ETAPA ${s[0]}</span>
-                <h3 class="text-lg font-bold text-ink mt-1">${s[1]}</h3>
-                <p class="font-editorial text-sm text-slate">${s[2]}</p>
-              </div>
-            `).join('')}
+            ${steps.map(s => `<div><span class="text-xs font-mono font-bold text-muted">ETAPA ${s[0]}</span><h3 class="text-lg font-bold text-ink mt-1">${s[1]}</h3><p class="font-editorial text-sm text-slate">${s[2]}</p></div>`).join('')}
           </div>
         </main>
         ${renderPublicFooter()}
@@ -889,24 +959,15 @@
         ${renderPublicHeader()}
         <main class="flex-1 bg-surface py-12 sm:py-20 px-4 flex items-center justify-center">
           <div class="w-full max-w-md bg-white border border-hairline shadow-editorial p-6 sm:p-8">
-            <div class="mb-6">
-              ${renderLogo('md')}
-              <h1 class="text-2xl font-bold text-ink mt-5">Iniciar Sessão</h1>
-            </div>
+            <div class="mb-6">${renderLogo('md')}<h1 class="text-2xl font-bold text-ink mt-5">Iniciar Sessão</h1></div>
             <form onsubmit="handleLogin(event)" class="space-y-4">
-              <div class="min-w-0">
-                <label class="block text-[11px] font-semibold uppercase tracking-wider mb-1">E-mail</label>
-                <input type="email" name="email" required placeholder="admin@stockflow.pt" class="w-full bg-surface border border-hairline px-3.5 py-2.5 text-sm focus:outline-none focus:border-ink" />
-              </div>
-              <div class="min-w-0">
-                <label class="block text-[11px] font-semibold uppercase tracking-wider mb-1">Palavra-passe</label>
-                <input type="password" name="password" required placeholder="••••••••" class="w-full bg-surface border border-hairline px-3.5 py-2.5 text-sm focus:outline-none focus:border-ink" />
-              </div>
+              <input type="email" name="email" required placeholder="admin@meuarmazem.ao" class="w-full bg-surface border border-hairline px-3.5 py-2.5 text-sm focus:outline-none focus:border-ink" />
+              <input type="password" name="password" required placeholder="••••••••" class="w-full bg-surface border border-hairline px-3.5 py-2.5 text-sm focus:outline-none focus:border-ink" />
               <button type="submit" class="w-full bg-ink text-white text-xs font-semibold uppercase tracking-wider py-3.5 hover:bg-charcoal">Entrar</button>
             </form>
             <div class="mt-4 pt-4 border-t border-hairline">
               <button onclick="loginAsDemoAdmin()" class="w-full border border-ink text-ink text-xs font-semibold uppercase tracking-wider py-3 hover:bg-surface">Explorar Demo (Admin)</button>
-              <p class="text-[11px] text-muted text-center mt-2">Demo: admin@stockflow.pt / stockflow123</p>
+              <p class="text-[11px] text-muted text-center mt-2">Demo: admin@meuarmazem.ao / armazem123</p>
             </div>
             <p class="text-xs text-slate text-center mt-5">Não tem conta? <button onclick="navigate('signup')" class="text-ink font-semibold underline">Criar Conta</button></p>
           </div>
@@ -920,14 +981,10 @@
         ${renderPublicHeader()}
         <main class="flex-1 bg-surface py-12 sm:py-20 px-4 flex items-center justify-center">
           <div class="w-full max-w-md bg-white border border-hairline shadow-editorial p-6 sm:p-8">
-            <div class="mb-6">
-              ${renderLogo('md')}
-              <h1 class="text-2xl font-bold text-ink mt-5">Criar conta</h1>
-              <p class="font-editorial text-sm text-slate mt-1">Após o registo será redirecionado para gerar a referência Multicaixa.</p>
-            </div>
+            <div class="mb-6">${renderLogo('md')}<h1 class="text-2xl font-bold text-ink mt-5">Criar conta</h1><p class="font-editorial text-sm text-slate mt-1">Acesso direto ao painel do Meu Armazém.</p></div>
             <form onsubmit="handleRegister(event)" class="space-y-4">
               <input type="text" name="full_name" required placeholder="Nome completo *" class="w-full bg-surface border border-hairline px-3.5 py-2.5 text-sm focus:outline-none focus:border-ink" />
-              <input type="text" name="business_name" required placeholder="Nome da empresa / loja *" class="w-full bg-surface border border-hairline px-3.5 py-2.5 text-sm focus:outline-none focus:border-ink" />
+              <input type="text" name="business_name" required placeholder="Nome do armazém / loja *" class="w-full bg-surface border border-hairline px-3.5 py-2.5 text-sm focus:outline-none focus:border-ink" />
               <input type="email" name="email" required placeholder="E-mail *" class="w-full bg-surface border border-hairline px-3.5 py-2.5 text-sm focus:outline-none focus:border-ink" />
               <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <input type="password" name="password" required minlength="6" placeholder="Senha (mín. 6) *" class="w-full bg-surface border border-hairline px-3.5 py-2.5 text-sm focus:outline-none focus:border-ink" />
@@ -938,7 +995,7 @@
                   <option value="BRL">BRL (R$)</option>
                 </select>
               </div>
-              <button type="submit" class="w-full bg-ink text-white text-xs font-semibold uppercase tracking-wider py-3.5 hover:bg-charcoal">Registar e Avançar</button>
+              <button type="submit" class="w-full bg-ink text-white text-xs font-semibold uppercase tracking-wider py-3.5 hover:bg-charcoal">Criar e Entrar</button>
             </form>
             <p class="text-xs text-slate text-center mt-5">Já tem conta? <button onclick="navigate('login')" class="text-ink font-semibold underline">Iniciar Sessão</button></p>
           </div>
@@ -948,138 +1005,12 @@
     }
 
     // =========================================================================
-    // 8. MULTICAIXA REFERENCE CHECKOUT (BILLING GATEKEEPER)
-    // =========================================================================
-    function renderBillingPage() {
-      const ws = state.session.workspace;
-      const profile = state.session.profile;
-      const sub = state.subscriptions.find(s => s.workspace_id === ws.id) || state.session.subscription;
-      const isPendingView = state.billingStep === 'pending' && sub?.status === 'pending';
-      const isActive = sub?.status === 'active';
-      const dueDateText = sub?.due_date ? formatDate(sub.due_date) : formatDate(new Date(Date.now() + 3 * 86400000).toISOString());
-
-      return `
-        <div class="w-full max-w-full overflow-x-hidden min-h-screen bg-surface flex flex-col">
-          <header class="w-full max-w-full border-b border-hairline bg-white">
-            <div class="max-w-4xl mx-auto px-4 sm:px-8 h-16 sm:h-20 flex items-center justify-between gap-3">
-              <div class="min-w-0">${renderLogo('sm', ws.business_name)}</div>
-              <div class="flex items-center gap-3 flex-shrink-0">
-                ${isActive ? `<button onclick="navigate('dashboard')" class="text-xs font-semibold underline whitespace-nowrap">Painel</button>` : ''}
-                ${profile.is_platform_admin ? `<button onclick="navigate('admin')" class="text-xs border border-ink px-2.5 py-1 whitespace-nowrap">Admin</button>` : ''}
-                <button onclick="handleLogout()" class="text-xs text-slate hover:text-ink whitespace-nowrap">Sair</button>
-              </div>
-            </div>
-          </header>
-
-          <main class="flex-1 w-full max-w-xl mx-auto px-4 py-8 sm:py-14 min-w-0">
-            ${isActive ? `
-              <div class="w-full bg-white border border-ink shadow-editorial p-6 sm:p-10 text-center">
-                <span class="inline-block bg-ink text-white text-[10px] font-bold uppercase tracking-widest px-3 py-1 mb-4">Subscrição Ativa</span>
-                <h1 class="text-2xl font-bold text-ink mb-2">Pagamento Confirmado</h1>
-                <p class="font-editorial text-sm text-slate mb-6 break-words">O workspace <strong>${escapeHtml(ws.business_name)}</strong> está ativo.</p>
-                <button onclick="navigate('dashboard')" class="bg-ink text-white text-xs font-semibold uppercase tracking-wider px-8 py-3.5">Aceder ao Painel &rarr;</button>
-              </div>
-            ` : isPendingView ? `
-              <div class="w-full bg-white border border-hairline shadow-editorial p-5 sm:p-8 overflow-hidden">
-                <div class="text-center mb-6">
-                  <div class="w-11 h-11 bg-ink text-white font-bold flex items-center justify-center mx-auto mb-3 text-xs">SF</div>
-                  <h1 class="text-2xl font-bold text-ink mb-1">Pagamento pendente</h1>
-                  <p class="font-editorial text-sm text-slate">Efetue o pagamento por referência nos próximos 3 dias.</p>
-                </div>
-
-                <div class="bg-surface border border-hairline p-4 sm:p-5 mb-5 space-y-3">
-                  <p class="text-[11px] font-bold uppercase tracking-widest text-muted border-b border-hairline pb-2">Dados para pagamento</p>
-                  <div class="flex flex-wrap items-center justify-between gap-2 min-w-0">
-                    <span class="text-xs text-slate">Entidade</span>
-                    <div class="flex items-center gap-2 min-w-0">
-                      <span class="font-mono text-base font-bold text-ink">${escapeHtml(BILLING_CONFIG.entity)}</span>
-                      <button onclick="copyToClipboard('${BILLING_CONFIG.entity}', 'Entidade')" class="border border-hairline bg-white px-2.5 py-1 text-[10px] font-semibold uppercase">Copiar</button>
-                    </div>
-                  </div>
-                  <div class="flex flex-wrap items-center justify-between gap-2 min-w-0">
-                    <span class="text-xs text-slate">Referência</span>
-                    <div class="flex items-center gap-2 min-w-0">
-                      <span class="font-mono text-base font-bold text-ink">${escapeHtml(BILLING_CONFIG.reference)}</span>
-                      <button onclick="copyToClipboard('${BILLING_CONFIG.reference}', 'Referência')" class="border border-hairline bg-white px-2.5 py-1 text-[10px] font-semibold uppercase">Copiar</button>
-                    </div>
-                  </div>
-                  <div class="flex flex-wrap items-center justify-between gap-2 min-w-0">
-                    <span class="text-xs text-slate">Valor</span>
-                    <div class="flex items-center gap-2 min-w-0">
-                      <span class="font-mono text-base font-bold text-ink whitespace-nowrap">${BILLING_CONFIG.amountFormatted}</span>
-                      <button onclick="copyToClipboard('${BILLING_CONFIG.amountFormatted}', 'Valor')" class="border border-hairline bg-white px-2.5 py-1 text-[10px] font-semibold uppercase">Copiar</button>
-                    </div>
-                  </div>
-                  <div class="flex items-center justify-between gap-2 pt-2 border-t border-hairline text-xs">
-                    <span class="text-slate">Prazo</span>
-                    <span class="font-mono font-semibold text-ink">${dueDateText}</span>
-                  </div>
-                </div>
-
-                <div class="space-y-2 text-xs border-b border-hairline pb-4 mb-4">
-                  <div class="flex justify-between gap-2"><span class="text-muted">Plano</span><span class="font-medium text-ink">StockFlow Pro</span></div>
-                  <div class="flex justify-between gap-2"><span class="text-muted">Método</span><span class="font-medium text-ink">Referência Multicaixa</span></div>
-                  <div class="flex justify-between gap-2"><span class="text-muted">ID da transação</span><span class="font-mono font-semibold text-ink break-all">${escapeHtml(sub.transaction_id || 'TX-SF-PEND')}</span></div>
-                </div>
-
-                <div class="flex items-center justify-center gap-2.5 py-3 px-3 bg-surface border border-hairline mb-5">
-                  <span class="w-4 h-4 border-2 border-hairline border-t-ink rounded-full animate-spin flex-shrink-0"></span>
-                  <span class="text-xs font-medium text-ink">A verificar o estado do pagamento...</span>
-                </div>
-
-                <button onclick="state.billingStep='form'; render();" class="w-full border border-hairline py-3 text-xs font-semibold uppercase tracking-wider text-slate hover:text-ink hover:border-ink">Voltar aos dados</button>
-              </div>
-            ` : `
-              <div class="w-full bg-white border border-hairline shadow-editorial p-5 sm:p-8 overflow-hidden">
-                <div class="border-b border-hairline pb-4 mb-5">
-                  <span class="text-[10px] font-bold uppercase tracking-[0.2em] text-muted block mb-1">Pagamento por Referência</span>
-                  <h1 class="text-2xl font-bold text-ink">StockFlow Pro</h1>
-                  <p class="font-editorial text-sm text-slate mt-1">Subscrição Mensal — Confirme os seus dados.</p>
-                </div>
-
-                <div class="bg-surface border border-hairline p-4 mb-5 flex flex-wrap items-center justify-between gap-2">
-                  <span class="text-xs font-semibold text-ink">Total a pagar</span>
-                  <span class="font-mono text-lg font-bold text-ink whitespace-nowrap">${BILLING_CONFIG.amountFormatted}</span>
-                </div>
-
-                <form onsubmit="handleGenerateReference(event)" class="space-y-4">
-                  <div>
-                    <label class="block text-[11px] font-semibold uppercase tracking-wider mb-1">Nome completo *</label>
-                    <input type="text" name="customer_name" required value="${escapeHtml(sub?.customer_name || profile.full_name)}" class="w-full bg-surface border border-hairline px-3.5 py-2.5 text-sm focus:outline-none focus:border-ink" />
-                  </div>
-                  <div>
-                    <label class="block text-[11px] font-semibold uppercase tracking-wider mb-1">E-mail *</label>
-                    <input type="email" name="customer_email" required value="${escapeHtml(sub?.customer_email || profile.email)}" class="w-full bg-surface border border-hairline px-3.5 py-2.5 text-sm focus:outline-none focus:border-ink" />
-                  </div>
-                  <div>
-                    <label class="block text-[11px] font-semibold uppercase tracking-wider mb-1">Telemóvel (+244)</label>
-                    <div class="flex w-full min-w-0">
-                      <span class="inline-flex items-center px-3 bg-surface border border-r-0 border-hairline text-xs font-mono text-slate flex-shrink-0">+244</span>
-                      <input type="tel" name="customer_phone" value="${escapeHtml(sub?.customer_phone || '')}" placeholder="9XX XXX XXX" class="flex-1 min-w-0 bg-surface border border-hairline px-3.5 py-2.5 text-sm font-mono focus:outline-none focus:border-ink" />
-                    </div>
-                  </div>
-                  <button type="submit" class="w-full bg-ink text-white text-xs font-bold uppercase tracking-[0.16em] py-3.5 hover:bg-charcoal">Gerar referência</button>
-                </form>
-              </div>
-            `}
-
-            ${profile.is_platform_admin && !isActive ? `
-              <div class="mt-5 bg-white border border-ink p-4">
-                <p class="text-[11px] font-bold uppercase text-ink mb-2">Verificação Rápida (Admin)</p>
-                <button onclick="adminVerifySubscription('${ws.id}')" class="w-full border border-ink text-ink text-xs font-semibold uppercase py-2.5 hover:bg-ink hover:text-white">Confirmar Pagamento &amp; Ativar</button>
-              </div>
-            ` : ''}
-          </main>
-        </div>
-      `;
-    }
-
-    // =========================================================================
-    // 9. AUTHENTICATED SAAS SHELL
+    // 8. AUTHENTICATED SAAS SHELL
     // =========================================================================
     function renderAppShell(title, subtitle, bodyHtml, actionsHtml = '') {
       const ws = state.session.workspace;
       const isAdmin = Boolean(state.session.profile?.is_platform_admin);
+
       const nav = [
         ['dashboard', 'Painel'],
         ['products', 'Produtos'],
@@ -1091,8 +1022,8 @@
         ['customers', 'Clientes'],
         ['reports', 'Relatórios'],
         ['team', 'Equipa'],
-        ['billing', 'Subscrição'],
-        ['settings', 'Definições']
+        ['settings', 'Definições'],
+        ['about', 'Sobre Nós']
       ];
       if (isAdmin) nav.push(['admin', 'Administração']);
 
@@ -1117,11 +1048,11 @@
           <header class="lg:hidden border-b border-hairline bg-white sticky top-0 z-30 no-print">
             <div class="px-4 h-14 flex items-center justify-between gap-2">
               <button onclick="navigate('dashboard')" class="min-w-0">${renderLogo('sm', ws.business_name)}</button>
-              <button onclick="state.mobileMenuOpen=!state.mobileMenuOpen; render();" class="p-2 border border-hairline text-ink flex-shrink-0" aria-label="Menu">
+              <button onclick="state.mobileMenuOpen=!state.mobileMenuOpen; render();" class="p-2 border border-hairline text-ink flex-shrink-0" aria-label="Abrir menu">
                 <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="square" stroke-width="1.75" d="M4 7h16M4 12h16M4 17h16"/></svg>
               </button>
             </div>
-            ${state.mobileMenuOpen ? `<div class="border-t border-hairline bg-white px-2 py-2 space-y-0.5 max-h-[70vh] overflow-y-auto">${links()}<button onclick="handleLogout()" class="w-full text-left px-4 py-2.5 text-xs text-red-900 font-medium border-t border-hairline mt-1">Terminar Sessão</button></div>` : ''}
+            ${state.mobileMenuOpen ? `<div class="border-t border-hairline bg-white px-2 py-2 space-y-0.5 max-h-[75vh] overflow-y-auto">${links()}<button onclick="handleLogout()" class="w-full text-left px-4 py-2.5 text-xs text-red-900 font-medium border-t border-hairline mt-1">Terminar Sessão</button></div>` : ''}
           </header>
 
           <div class="flex-1 lg:pl-60 flex flex-col min-w-0 w-full max-w-full overflow-x-hidden">
@@ -1134,16 +1065,14 @@
                 <div class="flex flex-wrap items-center gap-2 min-w-0">${actionsHtml}</div>
               </div>
             </div>
-            <main class="flex-1 px-4 sm:px-8 py-6 max-w-7xl w-full min-w-0 mx-auto overflow-x-hidden">
-              ${bodyHtml}
-            </main>
+            <main class="flex-1 px-4 sm:px-8 py-6 max-w-7xl w-full min-w-0 mx-auto overflow-x-hidden">${bodyHtml}</main>
           </div>
         </div>
       `;
     }
 
     // =========================================================================
-    // 10. DASHBOARD & PROTECTED MODULES
+    // 9. DASHBOARD, GAMIFICATION & PROTECTED MODULES
     // =========================================================================
     function renderDashboardPage() {
       const m = computeMetrics();
@@ -1200,25 +1129,16 @@
             <div class="h-40 flex items-end gap-1.5 sm:gap-3 border-b border-hairline pb-2">
               ${last7.map(d => {
                 const h = d.total > 0 ? Math.max(10, Math.round((d.total / maxDay) * 100)) : 3;
-                return `<div class="flex-1 min-w-0 flex flex-col items-center justify-end h-full">
-                  <div class="w-full max-w-[32px] ${d.total > 0 ? 'bg-ink' : 'bg-hairline'}" style="height:${h}%"></div>
-                </div>`;
+                return `<div class="flex-1 min-w-0 flex flex-col items-center justify-end h-full"><div class="w-full max-w-[32px] ${d.total > 0 ? 'bg-ink' : 'bg-hairline'}" style="height:${h}%"></div></div>`;
               }).join('')}
             </div>
-            <div class="flex gap-1.5 sm:gap-3 pt-2">
-              ${last7.map(d => `<div class="flex-1 min-w-0 text-center text-[9px] sm:text-[10px] text-muted truncate">${d.label}</div>`).join('')}
-            </div>
+            <div class="flex gap-1.5 sm:gap-3 pt-2">${last7.map(d => `<div class="flex-1 min-w-0 text-center text-[9px] sm:text-[10px] text-muted truncate">${d.label}</div>`).join('')}</div>
           </div>
 
           <div class="lg:col-span-5 min-w-0 border border-hairline p-4 sm:p-5 bg-white overflow-hidden">
             <h3 class="text-sm font-bold text-ink mb-4">Stock por Categoria</h3>
             <div class="space-y-3">
-              ${catStats.map(c => `
-                <div>
-                  <div class="flex justify-between text-xs mb-1 gap-2"><span class="truncate">${escapeHtml(c.name)}</span><span class="font-mono flex-shrink-0">${c.units} un.</span></div>
-                  <div class="w-full h-2 bg-surface"><div class="h-2 bg-ink" style="width:${Math.round((c.units / maxCat) * 100)}%"></div></div>
-                </div>
-              `).join('')}
+              ${catStats.map(c => `<div><div class="flex justify-between text-xs mb-1 gap-2"><span class="truncate">${escapeHtml(c.name)}</span><span class="font-mono flex-shrink-0">${c.units} un.</span></div><div class="w-full h-2 bg-surface"><div class="h-2 bg-ink" style="width:${Math.round((c.units / maxCat) * 100)}%"></div></div></div>`).join('')}
             </div>
           </div>
         </div>
@@ -1227,42 +1147,27 @@
           <div class="min-w-0 border border-hairline p-4 sm:p-5 bg-white overflow-hidden">
             <div class="flex justify-between items-center mb-3"><h3 class="text-sm font-bold">Vendas Recentes</h3><button onclick="navigate('sales')" class="text-xs underline">Ver todas</button></div>
             <div class="divide-y divide-hairline">
-              ${sales.slice(0, 4).map(s => `
-                <div class="py-2.5 flex justify-between gap-2 text-xs min-w-0">
-                  <div class="min-w-0"><span class="font-mono font-semibold block truncate">${escapeHtml(s.receipt_number)}</span><span class="text-muted">${formatDate(s.sold_at, true)}</span></div>
-                  <span class="font-mono font-bold whitespace-nowrap flex-shrink-0">${formatMoney(s.total_amount)}</span>
-                </div>
-              `).join('') || `<p class="text-xs text-muted py-4">Sem vendas registadas.</p>`}
+              ${sales.slice(0, 4).map(s => `<div class="py-2.5 flex justify-between gap-2 text-xs min-w-0"><div class="min-w-0"><span class="font-mono font-semibold block truncate">${escapeHtml(s.receipt_number)}</span><span class="text-muted">${formatDate(s.sold_at, true)}</span></div><span class="font-mono font-bold whitespace-nowrap flex-shrink-0">${formatMoney(s.total_amount)}</span></div>`).join('') || `<p class="text-xs text-muted py-4">Sem vendas registadas.</p>`}
             </div>
           </div>
 
           <div class="min-w-0 border border-hairline p-4 sm:p-5 bg-white overflow-hidden">
             <div class="flex justify-between items-center mb-3"><h3 class="text-sm font-bold">Alertas de Stock Baixo</h3><button onclick="navigate('inventory')" class="text-xs underline">Inventário</button></div>
             <div class="divide-y divide-hairline">
-              ${m.lowStock.slice(0, 4).map(v => `
-                <div class="py-2.5 flex justify-between items-center gap-2 text-xs min-w-0">
-                  <span class="truncate min-w-0">${escapeHtml(getVariantLabel(v))}</span>
-                  <span class="font-mono font-semibold px-2 py-0.5 border border-amber-400 bg-amber-50 text-amber-950 flex-shrink-0">${v.stock_quantity} un.</span>
-                </div>
-              `).join('') || `<p class="text-xs text-muted py-4">Todos os artigos estão acima do mínimo.</p>`}
+              ${m.lowStock.slice(0, 4).map(v => `<div class="py-2.5 flex justify-between items-center gap-2 text-xs min-w-0"><span class="truncate min-w-0">${escapeHtml(getVariantLabel(v))}</span><span class="font-mono font-semibold px-2 py-0.5 border border-amber-400 bg-amber-50 text-amber-950 flex-shrink-0">${v.stock_quantity} un.</span></div>`).join('') || `<p class="text-xs text-muted py-4">Todos os artigos estão acima do mínimo.</p>`}
             </div>
           </div>
         </div>
       `;
 
-      return renderAppShell(`Olá, ${state.session.profile.full_name}`, 'Resumo operacional do seu inventário em tempo real.', body, actions);
+      return renderAppShell(`Olá, ${state.session.profile.full_name}`, 'Resumo operacional do Meu Armazém em tempo real.', body, actions);
     }
 
     function renderProductsPage() {
       const cats = getWsCategories();
       const s = state.filters.productSearch.toLowerCase();
       const cf = state.filters.productCategory;
-      const prods = getWsProducts().filter(p => {
-        const matchText = !s || p.name.toLowerCase().includes(s) || p.base_sku.toLowerCase().includes(s);
-        const matchCat = cf === 'all' || p.category_id === cf;
-        return matchText && matchCat;
-      });
-
+      const prods = getWsProducts().filter(p => (!s || p.name.toLowerCase().includes(s) || p.base_sku.toLowerCase().includes(s)) && (cf === 'all' || p.category_id === cf));
       const actions = `<button onclick="openProductModal()" class="bg-ink text-white text-xs font-semibold uppercase px-4 py-2">+ Novo Produto</button>`;
       const body = `
         <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-5">
@@ -1279,10 +1184,7 @@
             return `
               <div class="border border-hairline bg-white p-4 sm:p-5 overflow-hidden">
                 <div class="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-hairline">
-                  <div class="min-w-0">
-                    <h3 class="text-sm sm:text-base font-bold text-ink break-words">${escapeHtml(p.name)}</h3>
-                    <span class="text-xs font-mono text-muted">SKU: ${escapeHtml(p.base_sku)} &bull; Total: ${total} un.</span>
-                  </div>
+                  <div class="min-w-0"><h3 class="text-sm sm:text-base font-bold text-ink break-words">${escapeHtml(p.name)}</h3><span class="text-xs font-mono text-muted">SKU: ${escapeHtml(p.base_sku)} &bull; Total: ${total} un.</span></div>
                   <button onclick="archiveProduct('${p.id}')" class="text-xs border border-hairline px-3 py-1.5 text-red-900">Arquivar</button>
                 </div>
                 <div class="w-full overflow-x-auto mt-3">
@@ -1291,14 +1193,7 @@
                     <tbody class="divide-y divide-hairline/60">
                       ${pVars.map(v => {
                         const st = getStockStatus(v);
-                        return `<tr>
-                          <td class="py-2 pr-2">${escapeHtml([v.size, v.color].filter(Boolean).join(' / ') || 'Padrão')}</td>
-                          <td class="py-2 px-2 font-mono text-slate">${escapeHtml(v.sku)}</td>
-                          <td class="py-2 px-2 font-mono">${formatMoney(v.purchase_price)}</td>
-                          <td class="py-2 px-2 font-mono font-semibold">${formatMoney(v.selling_price)}</td>
-                          <td class="py-2 px-2 font-mono font-bold">${v.stock_quantity}</td>
-                          <td class="py-2 pl-2 text-right"><span class="text-[10px] uppercase px-2 py-0.5 border ${st.badge}">${st.label}</span></td>
-                        </tr>`;
+                        return `<tr><td class="py-2 pr-2">${escapeHtml([v.size, v.color].filter(Boolean).join(' / ') || 'Padrão')}</td><td class="py-2 px-2 font-mono text-slate">${escapeHtml(v.sku)}</td><td class="py-2 px-2 font-mono">${formatMoney(v.purchase_price)}</td><td class="py-2 px-2 font-mono font-semibold">${formatMoney(v.selling_price)}</td><td class="py-2 px-2 font-mono font-bold">${v.stock_quantity}</td><td class="py-2 pl-2 text-right"><span class="text-[10px] uppercase px-2 py-0.5 border ${st.badge}">${st.label}</span></td></tr>`;
                       }).join('')}
                     </tbody>
                   </table>
@@ -1326,10 +1221,7 @@
             <input type="text" name="colors" placeholder="Cores (Preto, Branco)" class="w-full border border-hairline px-3 py-2 text-xs" />
           </div>
           <input type="number" min="0" name="initial_stock" value="5" placeholder="Stock inicial por variante" class="w-full border border-hairline px-3 py-2 text-sm font-mono" />
-          <div class="flex justify-end gap-2 pt-2">
-            <button type="button" onclick="closeModal()" class="px-4 py-2 text-xs uppercase border border-hairline">Cancelar</button>
-            <button type="submit" class="px-5 py-2 text-xs font-semibold uppercase bg-ink text-white">Guardar</button>
-          </div>
+          <div class="flex justify-end gap-2 pt-2"><button type="button" onclick="closeModal()" class="px-4 py-2 text-xs uppercase border border-hairline">Cancelar</button><button type="submit" class="px-5 py-2 text-xs font-semibold uppercase bg-ink text-white">Guardar</button></div>
         </form>
       `);
     }
@@ -1338,16 +1230,13 @@
       e.preventDefault();
       const f = e.target;
       const pid = generateId('prd');
+      const prodName = f.name.value.trim();
       const baseSku = f.base_sku.value.trim().toUpperCase();
       const buy = parseFloat(f.purchase_price.value) || 0;
       const sell = parseFloat(f.selling_price.value) || 0;
       const initStock = Math.max(0, parseInt(f.initial_stock.value, 10) || 0);
 
-      state.products.unshift({
-        id: pid, workspace_id: wsId(), category_id: f.category_id.value, name: f.name.value.trim(),
-        base_sku: baseSku, default_purchase_price: buy, default_selling_price: sell, min_stock_level: 5,
-        archived: false, created_at: new Date().toISOString()
-      });
+      state.products.unshift({ id: pid, workspace_id: wsId(), category_id: f.category_id.value, name: prodName, base_sku: baseSku, default_purchase_price: buy, default_selling_price: sell, min_stock_level: 5, archived: false, created_at: new Date().toISOString() });
 
       const sizes = f.sizes.value.split(',').map(x => x.trim()).filter(Boolean);
       const colors = f.colors.value.split(',').map(x => x.trim()).filter(Boolean);
@@ -1360,26 +1249,17 @@
       combos.forEach((c, i) => {
         const vid = generateId('var');
         const suffix = [c.color, c.size].filter(Boolean).map(x => x.slice(0, 3).toUpperCase()).join('-') || `V${i + 1}`;
-        state.variants.push({
-          id: vid, workspace_id: wsId(), product_id: pid, size: c.size, color: c.color,
-          sku: combos.length === 1 && !c.size && !c.color ? baseSku : `${baseSku}-${suffix}`,
-          stock_quantity: 0, purchase_price: buy, selling_price: sell, min_stock_level: 5
-        });
+        state.variants.push({ id: vid, workspace_id: wsId(), product_id: pid, size: c.size, color: c.color, sku: combos.length === 1 && !c.size && !c.color ? baseSku : `${baseSku}-${suffix}`, stock_quantity: 0, purchase_price: buy, selling_price: sell, min_stock_level: 5 });
         if (initStock > 0) applyStockMovement({ variantId: vid, movementType: 'addition', quantityDelta: initStock, reason: 'Stock inicial' });
       });
 
-      saveState();
-      closeModal();
-      showToast(`Produto criado com ${combos.length} variante(s).`, 'success');
-      render();
+      saveState(); closeModal(); showToast('Produto criado.', 'success'); render();
     }
 
     function archiveProduct(id) {
       const p = state.products.find(x => x.id === id);
       if (p) p.archived = true;
-      saveState();
-      showToast('Produto arquivado.', 'neutral');
-      render();
+      saveState(); showToast('Produto arquivado.', 'neutral'); render();
     }
 
     function renderInventoryPage() {
@@ -1392,15 +1272,7 @@
             <tbody class="divide-y divide-hairline">
               ${vars.map(v => {
                 const st = getStockStatus(v);
-                return `<tr>
-                  <td class="p-3 font-semibold">${escapeHtml(getVariantLabel(v))}</td>
-                  <td class="p-3 font-mono text-slate">${escapeHtml(v.sku)}</td>
-                  <td class="p-3 font-mono font-bold">${v.stock_quantity}</td>
-                  <td class="p-3 font-mono">${formatMoney(v.purchase_price)}</td>
-                  <td class="p-3 font-mono">${formatMoney(v.selling_price)}</td>
-                  <td class="p-3"><span class="text-[10px] uppercase px-2 py-0.5 border ${st.badge}">${st.label}</span></td>
-                  <td class="p-3 text-right"><button onclick="openAdjustModal('${v.id}')" class="underline">Ajustar</button></td>
-                </tr>`;
+                return `<tr><td class="p-3 font-semibold">${escapeHtml(getVariantLabel(v))}</td><td class="p-3 font-mono text-slate">${escapeHtml(v.sku)}</td><td class="p-3 font-mono font-bold">${v.stock_quantity}</td><td class="p-3 font-mono">${formatMoney(v.purchase_price)}</td><td class="p-3 font-mono">${formatMoney(v.selling_price)}</td><td class="p-3"><span class="text-[10px] uppercase px-2 py-0.5 border ${st.badge}">${st.label}</span></td><td class="p-3 text-right"><button onclick="openAdjustModal('${v.id}')" class="underline">Ajustar</button></td></tr>`;
               }).join('')}
             </tbody>
           </table>
@@ -1421,10 +1293,7 @@
             <input type="number" name="qty" min="1" required placeholder="Quantidade" class="w-full border border-hairline px-3 py-2 text-sm font-mono" />
           </div>
           <input type="text" name="reason" required placeholder="Motivo do ajuste" class="w-full border border-hairline px-3 py-2 text-sm" />
-          <div class="flex justify-end gap-2 pt-2">
-            <button type="button" onclick="closeModal()" class="px-4 py-2 text-xs uppercase border border-hairline">Cancelar</button>
-            <button type="submit" class="px-5 py-2 text-xs font-semibold uppercase bg-ink text-white">Registar</button>
-          </div>
+          <div class="flex justify-end gap-2 pt-2"><button type="button" onclick="closeModal()" class="px-4 py-2 text-xs uppercase border border-hairline">Cancelar</button><button type="submit" class="px-5 py-2 text-xs font-semibold uppercase bg-ink text-white">Registar</button></div>
         </form>
       `);
     }
@@ -1436,13 +1305,8 @@
       const delta = f.type.value === 'reduction' ? -qty : qty;
       try {
         applyStockMovement({ variantId: f.variant_id.value, movementType: f.type.value, quantityDelta: delta, reason: f.reason.value.trim() });
-        saveState();
-        closeModal();
-        showToast('Movimento registado.', 'success');
-        render();
-      } catch (err) {
-        showToast(err.message, 'error');
-      }
+        saveState(); closeModal(); showToast('Movimento registado.', 'success'); render();
+      } catch (err) { showToast(err.message, 'error'); }
     }
 
     function renderMovementsPage() {
@@ -1454,14 +1318,7 @@
             <tbody class="divide-y divide-hairline">
               ${movs.map(m => {
                 const v = state.variants.find(x => x.id === m.variant_id);
-                return `<tr>
-                  <td class="p-3 text-muted whitespace-nowrap">${formatDate(m.created_at, true)}</td>
-                  <td class="p-3 font-semibold">${escapeHtml(getVariantLabel(v))}</td>
-                  <td class="p-3 uppercase text-[10px]">${escapeHtml(m.movement_type)}</td>
-                  <td class="p-3 font-mono font-bold ${m.quantity_delta > 0 ? 'text-ink' : 'text-red-900'}">${m.quantity_delta > 0 ? '+' : ''}${m.quantity_delta}</td>
-                  <td class="p-3 font-mono">${m.balance_after}</td>
-                  <td class="p-3 text-slate">${escapeHtml(m.reason)}</td>
-                </tr>`;
+                return `<tr><td class="p-3 text-muted whitespace-nowrap">${formatDate(m.created_at, true)}</td><td class="p-3 font-semibold">${escapeHtml(getVariantLabel(v))}</td><td class="p-3 uppercase text-[10px]">${escapeHtml(m.movement_type)}</td><td class="p-3 font-mono font-bold ${m.quantity_delta > 0 ? 'text-ink' : 'text-red-900'}">${m.quantity_delta > 0 ? '+' : ''}${m.quantity_delta}</td><td class="p-3 font-mono">${m.balance_after}</td><td class="p-3 text-slate">${escapeHtml(m.reason)}</td></tr>`;
               }).join('')}
             </tbody>
           </table>
@@ -1478,14 +1335,7 @@
           <table class="w-full min-w-[600px] text-left text-xs">
             <thead><tr class="bg-surface border-b border-hairline text-[10px] uppercase text-muted"><th class="p-3">Recibo</th><th class="p-3">Data</th><th class="p-3">Total</th><th class="p-3">Lucro Bruto</th><th class="p-3">Estado</th><th class="p-3 text-right">Recibo</th></tr></thead>
             <tbody class="divide-y divide-hairline">
-              ${sales.map(s => `<tr>
-                <td class="p-3 font-mono font-bold">${escapeHtml(s.receipt_number)}</td>
-                <td class="p-3 text-muted">${formatDate(s.sold_at, true)}</td>
-                <td class="p-3 font-mono font-semibold">${formatMoney(s.total_amount)}</td>
-                <td class="p-3 font-mono text-slate">${formatMoney(Number(s.total_amount) - Number(s.total_cost))}</td>
-                <td class="p-3 uppercase text-[10px]">${escapeHtml(s.payment_status)}</td>
-                <td class="p-3 text-right"><button onclick="openReceiptModal('${s.id}')" class="underline">Ver / Imprimir</button></td>
-              </tr>`).join('')}
+              ${sales.map(s => `<tr><td class="p-3 font-mono font-bold">${escapeHtml(s.receipt_number)}</td><td class="p-3 text-muted">${formatDate(s.sold_at, true)}</td><td class="p-3 font-mono font-semibold">${formatMoney(s.total_amount)}</td><td class="p-3 font-mono text-slate">${formatMoney(Number(s.total_amount) - Number(s.total_cost))}</td><td class="p-3 uppercase text-[10px]">${escapeHtml(s.payment_status)}</td><td class="p-3 text-right"><button onclick="openReceiptModal('${s.id}')" class="underline">Ver / Imprimir</button></td></tr>`).join('')}
             </tbody>
           </table>
         </div>
@@ -1504,10 +1354,7 @@
             <input type="number" name="qty" min="1" value="1" required placeholder="Qtd" class="w-full border border-hairline px-3 py-2 text-sm font-mono" />
             <input type="number" step="0.01" min="0" name="discount" value="0" placeholder="Desconto" class="w-full border border-hairline px-3 py-2 text-sm font-mono" />
           </div>
-          <div class="flex justify-end gap-2 pt-2">
-            <button type="button" onclick="closeModal()" class="px-4 py-2 text-xs uppercase border border-hairline">Cancelar</button>
-            <button type="submit" class="px-5 py-2 text-xs font-semibold uppercase bg-ink text-white">Confirmar Venda</button>
-          </div>
+          <div class="flex justify-end gap-2 pt-2"><button type="button" onclick="closeModal()" class="px-4 py-2 text-xs uppercase border border-hairline">Cancelar</button><button type="submit" class="px-5 py-2 text-xs font-semibold uppercase bg-ink text-white">Confirmar Venda</button></div>
         </form>
       `);
     }
@@ -1525,19 +1372,9 @@
         applyStockMovement({ variantId: vid, movementType: 'sale_deduction', quantityDelta: -qty, reason: `Venda ${rec}` });
         const sub = Number(v.selling_price) * qty;
         const cost = Number(v.purchase_price) * qty;
-        state.sales.unshift({
-          id: generateId('sal'), workspace_id: wsId(), receipt_number: rec,
-          subtotal: sub, discount_amount: disc, total_amount: Math.max(0, sub - disc), total_cost: cost,
-          payment_status: 'paid', items: [{ variant_id: vid, label: getVariantLabel(v), quantity: qty, unit_price: v.selling_price, unit_cost: v.purchase_price }],
-          sold_at: new Date().toISOString()
-        });
-        saveState();
-        closeModal();
-        showToast(`Venda ${rec} registada.`, 'success');
-        render();
-      } catch (err) {
-        showToast(err.message, 'error');
-      }
+        state.sales.unshift({ id: generateId('sal'), workspace_id: wsId(), receipt_number: rec, subtotal: sub, discount_amount: disc, total_amount: Math.max(0, sub - disc), total_cost: cost, payment_status: 'paid', items: [{ variant_id: vid, label: getVariantLabel(v), quantity: qty, unit_price: v.selling_price, unit_cost: v.purchase_price }], sold_at: new Date().toISOString() });
+        saveState(); closeModal(); showToast(`Venda ${rec} registada.`, 'success'); render();
+      } catch (err) { showToast(err.message, 'error'); }
     }
 
     function openReceiptModal(id) {
@@ -1545,18 +1382,10 @@
       if (!s) return;
       openModal(`
         <div class="space-y-4">
-          <div class="flex justify-between items-start border-b border-ink pb-3">
-            ${renderLogo('sm', state.session.workspace.business_name)}
-            <div class="text-right"><span class="font-mono font-bold block">${escapeHtml(s.receipt_number)}</span><span class="text-xs text-muted">${formatDate(s.sold_at, true)}</span></div>
-          </div>
-          <div class="divide-y divide-hairline text-xs">
-            ${(s.items || []).map(i => `<div class="py-2 flex justify-between gap-2"><span>${escapeHtml(i.label)} × ${i.quantity}</span><span class="font-mono font-semibold">${formatMoney(i.unit_price * i.quantity)}</span></div>`).join('')}
-          </div>
+          <div class="flex justify-between items-start border-b border-ink pb-3">${renderLogo('sm', state.session.workspace.business_name)}<div class="text-right"><span class="font-mono font-bold block">${escapeHtml(s.receipt_number)}</span><span class="text-xs text-muted">${formatDate(s.sold_at, true)}</span></div></div>
+          <div class="divide-y divide-hairline text-xs">${(s.items || []).map(i => `<div class="py-2 flex justify-between gap-2"><span>${escapeHtml(i.label)} × ${i.quantity}</span><span class="font-mono font-semibold">${formatMoney(i.unit_price * i.quantity)}</span></div>`).join('')}</div>
           <div class="text-right text-sm font-bold pt-2 border-t border-hairline">Total: <span class="font-mono">${formatMoney(s.total_amount)}</span></div>
-          <div class="flex justify-end gap-2 pt-3 no-print">
-            <button onclick="closeModal()" class="px-4 py-2 text-xs uppercase border border-hairline">Fechar</button>
-            <button onclick="window.print()" class="px-4 py-2 text-xs font-semibold uppercase bg-ink text-white">Imprimir</button>
-          </div>
+          <div class="flex justify-end gap-2 pt-3 no-print"><button onclick="closeModal()" class="px-4 py-2 text-xs uppercase border border-hairline">Fechar</button><button onclick="window.print()" class="px-4 py-2 text-xs font-semibold uppercase bg-ink text-white">Imprimir</button></div>
         </div>
       `);
     }
@@ -1569,13 +1398,7 @@
           <table class="w-full min-w-[600px] text-left text-xs">
             <thead><tr class="bg-surface border-b border-hairline text-[10px] uppercase text-muted"><th class="p-3">Ref.</th><th class="p-3">Data</th><th class="p-3">Total</th><th class="p-3">Estado</th><th class="p-3 text-right">Ação</th></tr></thead>
             <tbody class="divide-y divide-hairline">
-              ${purs.map(p => `<tr>
-                <td class="p-3 font-mono font-bold">${escapeHtml(p.reference_code)}</td>
-                <td class="p-3 text-muted">${formatDate(p.purchase_date)}</td>
-                <td class="p-3 font-mono font-semibold">${formatMoney(p.total_amount)}</td>
-                <td class="p-3 uppercase text-[10px]">${p.status === 'received' ? 'Recebida' : 'Encomendada'}</td>
-                <td class="p-3 text-right">${p.status !== 'received' ? `<button onclick="receivePurchase('${p.id}')" class="bg-ink text-white text-[10px] uppercase px-2.5 py-1">Receber</button>` : '<span class="text-muted">Integrada</span>'}</td>
-              </tr>`).join('')}
+              ${purs.map(p => `<tr><td class="p-3 font-mono font-bold">${escapeHtml(p.reference_code)}</td><td class="p-3 text-muted">${formatDate(p.purchase_date)}</td><td class="p-3 font-mono font-semibold">${formatMoney(p.total_amount)}</td><td class="p-3 uppercase text-[10px]">${p.status === 'received' ? 'Recebida' : 'Encomendada'}</td><td class="p-3 text-right">${p.status !== 'received' ? `<button onclick="receivePurchase('${p.id}')" class="bg-ink text-white text-[10px] uppercase px-2.5 py-1">Receber</button>` : '<span class="text-muted">Integrada</span>'}</td></tr>`).join('')}
             </tbody>
           </table>
         </div>
@@ -1594,10 +1417,7 @@
             <input type="number" name="qty" min="1" value="10" required placeholder="Qtd" class="w-full border border-hairline px-3 py-2 text-sm font-mono" />
             <input type="number" step="0.01" min="0" name="cost" value="5000" required placeholder="Custo unit." class="w-full border border-hairline px-3 py-2 text-sm font-mono" />
           </div>
-          <div class="flex justify-end gap-2 pt-2">
-            <button type="button" onclick="closeModal()" class="px-4 py-2 text-xs uppercase border border-hairline">Cancelar</button>
-            <button type="submit" class="px-5 py-2 text-xs font-semibold uppercase bg-ink text-white">Guardar</button>
-          </div>
+          <div class="flex justify-end gap-2 pt-2"><button type="button" onclick="closeModal()" class="px-4 py-2 text-xs uppercase border border-hairline">Cancelar</button><button type="submit" class="px-5 py-2 text-xs font-semibold uppercase bg-ink text-white">Guardar</button></div>
         </form>
       `);
     }
@@ -1609,26 +1429,16 @@
       const qty = Math.max(1, parseInt(f.qty.value, 10) || 1);
       const cost = Math.max(0, parseFloat(f.cost.value) || 0);
       const ref = `CMP-${new Date().getFullYear()}-${String(getWsPurchases().length + 1).padStart(4, '0')}`;
-      state.purchases.unshift({
-        id: generateId('pur'), workspace_id: wsId(), reference_code: ref, status: 'ordered',
-        purchase_date: new Date().toISOString().slice(0, 10), received_at: null,
-        total_amount: qty * cost, items: [{ variant_id: vid, quantity: qty, unit_cost: cost }], created_at: new Date().toISOString()
-      });
-      saveState();
-      closeModal();
-      showToast(`Ordem ${ref} criada.`, 'success');
-      render();
+      state.purchases.unshift({ id: generateId('pur'), workspace_id: wsId(), reference_code: ref, status: 'ordered', purchase_date: new Date().toISOString().slice(0, 10), received_at: null, total_amount: qty * cost, items: [{ variant_id: vid, quantity: qty, unit_cost: cost }], created_at: new Date().toISOString() });
+      saveState(); closeModal(); showToast(`Ordem ${ref} criada.`, 'success'); render();
     }
 
     function receivePurchase(id) {
       const p = state.purchases.find(x => x.id === id);
       if (!p || p.status === 'received') return;
       p.items.forEach(i => applyStockMovement({ variantId: i.variant_id, movementType: 'purchase_reception', quantityDelta: i.quantity, reason: `Receção ${p.reference_code}` }));
-      p.status = 'received';
-      p.received_at = new Date().toISOString();
-      saveState();
-      showToast(`Compra ${p.reference_code} recebida e stock atualizado.`, 'success');
-      render();
+      p.status = 'received'; p.received_at = new Date().toISOString();
+      saveState(); showToast(`Compra ${p.reference_code} recebida.`, 'success'); render();
     }
 
     function renderSuppliersPage() {
@@ -1663,10 +1473,7 @@
       const item = { id: generateId(type), workspace_id: wsId(), name: f.name.value.trim(), email: f.email.value.trim(), phone: f.phone.value.trim(), archived: false };
       if (type === 'supplier') state.suppliers.unshift(item);
       else state.customers.unshift(item);
-      saveState();
-      closeModal();
-      showToast('Registo guardado.', 'success');
-      render();
+      saveState(); closeModal(); showToast('Registo guardado.', 'success'); render();
     }
 
     function renderReportsPage() {
@@ -1688,9 +1495,9 @@
       const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
-      a.href = url; a.download = 'stockflow-vendas.csv'; a.click();
+      a.href = url; a.download = 'meu-armazem-vendas.csv'; a.click();
       URL.revokeObjectURL(url);
-      showToast('CSV exportado.', 'success');
+      saveState(); showToast('CSV exportado.', 'success');
     }
 
     function renderTeamPage() {
@@ -1701,16 +1508,43 @@
 
     function renderSettingsPage() {
       const ws = state.session.workspace;
+      const sqlSchema = [
+        '-- Meu Armazém: Schema base PostgreSQL / Supabase (sem cobrança)',
+        'create table if not exists workspaces (id uuid primary key default gen_random_uuid(), business_name text not null, store_currency text default \'AOA\', default_low_stock_threshold int default 5, allow_negative_stock boolean default false, account_status text default \'active\');',
+        'create table if not exists products (id uuid primary key default gen_random_uuid(), workspace_id uuid references workspaces(id) on delete cascade, name text not null, base_sku text not null, archived boolean default false);',
+        'create table if not exists variants (id uuid primary key default gen_random_uuid(), workspace_id uuid references workspaces(id) on delete cascade, product_id uuid references products(id) on delete cascade, sku text unique not null, stock_quantity int default 0, purchase_price numeric(12,2) default 0, selling_price numeric(12,2) default 0, min_stock_level int default 5);',
+        'create table if not exists stock_movements (id uuid primary key default gen_random_uuid(), workspace_id uuid references workspaces(id) on delete cascade, variant_id uuid references variants(id), movement_type text not null, quantity_delta int not null, balance_after int not null, reason text, created_at timestamptz default now());',
+        'alter table workspaces enable row level security; alter table products enable row level security; alter table variants enable row level security; alter table stock_movements enable row level security;'
+      ].join('\n');
+
       const body = `
-        <form onsubmit="handleSaveSettings(event)" class="max-w-xl border border-hairline p-5 bg-white space-y-4">
-          <div><label class="block text-[11px] font-semibold uppercase mb-1">Nome do Negócio</label><input type="text" name="business_name" value="${escapeHtml(ws.business_name)}" required class="w-full border border-hairline px-3 py-2 text-sm" /></div>
-          <div><label class="block text-[11px] font-semibold uppercase mb-1">Moeda</label><select name="store_currency" class="w-full border border-hairline px-3 py-2 text-sm bg-white">${['AOA', 'EUR', 'USD', 'BRL'].map(c => `<option value="${c}" ${ws.store_currency === c ? 'selected' : ''}>${c}</option>`).join('')}</select></div>
-          <div><label class="block text-[11px] font-semibold uppercase mb-1">Limite Stock Baixo</label><input type="number" name="min_stock" value="${ws.default_low_stock_threshold}" class="w-full border border-hairline px-3 py-2 text-sm font-mono" /></div>
-          <label class="flex items-center gap-2 text-xs"><input type="checkbox" name="allow_neg" ${ws.allow_negative_stock ? 'checked' : ''} class="accent-ink" /> Permitir stock negativo</label>
-          <button type="submit" class="bg-ink text-white text-xs font-semibold uppercase px-6 py-3">Guardar Definições</button>
-        </form>
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 min-w-0 mb-6">
+          <form onsubmit="handleSaveSettings(event)" class="lg:col-span-6 min-w-0 border border-hairline p-5 bg-white space-y-4">
+            <h3 class="text-sm font-bold text-ink">Preferências do Workspace</h3>
+            <div><label class="block text-[11px] font-semibold uppercase mb-1">Nome do Armazém</label><input type="text" name="business_name" value="${escapeHtml(ws.business_name)}" required class="w-full border border-hairline px-3 py-2 text-sm" /></div>
+            <div><label class="block text-[11px] font-semibold uppercase mb-1">Moeda</label><select name="store_currency" class="w-full border border-hairline px-3 py-2 text-sm bg-white">${['AOA', 'EUR', 'USD', 'BRL'].map(c => `<option value="${c}" ${ws.store_currency === c ? 'selected' : ''}>${c}</option>`).join('')}</select></div>
+            <div><label class="block text-[11px] font-semibold uppercase mb-1">Limite Stock Baixo</label><input type="number" name="min_stock" value="${ws.default_low_stock_threshold}" class="w-full border border-hairline px-3 py-2 text-sm font-mono" /></div>
+            <label class="flex items-center gap-2 text-xs"><input type="checkbox" name="allow_neg" ${ws.allow_negative_stock ? 'checked' : ''} class="accent-ink" /> Permitir stock negativo</label>
+            <button type="submit" class="bg-ink text-white text-xs font-semibold uppercase px-6 py-3">Guardar Definições</button>
+          </form>
+
+          <form onsubmit="handleSaveSupabase(event)" class="lg:col-span-6 min-w-0 border border-hairline p-5 bg-white space-y-4">
+            <h3 class="text-sm font-bold text-ink">Configuração Supabase (Opcional)</h3>
+            <div><label class="block text-[11px] font-semibold uppercase mb-1">Project URL</label><input type="url" name="sb_url" value="${escapeHtml(state.supabase.url)}" placeholder="https://xyz.supabase.co" class="w-full border border-hairline px-3 py-2 text-sm font-mono" /></div>
+            <div><label class="block text-[11px] font-semibold uppercase mb-1">Anon Key</label><input type="text" name="sb_key" value="${escapeHtml(state.supabase.anonKey)}" placeholder="eyJ..." class="w-full border border-hairline px-3 py-2 text-sm font-mono" /></div>
+            <button type="submit" class="border border-ink text-ink text-xs font-semibold uppercase px-6 py-3 hover:bg-ink hover:text-white">Guardar Credenciais</button>
+          </form>
+        </div>
+
+        <div class="border border-hairline p-5 bg-surface overflow-hidden">
+          <div class="flex items-center justify-between gap-2 mb-3">
+            <h3 class="text-sm font-bold text-ink">Documentação SQL &amp; Supabase (RLS)</h3>
+            <button type="button" onclick="copyTextFallback(document.getElementById('supabase-sql-doc').textContent, 'SQL & RLS copiado.')" class="border border-ink bg-white text-ink text-[10px] font-semibold uppercase px-3 py-1.5">Copiar SQL</button>
+          </div>
+          <pre id="supabase-sql-doc" class="text-[11px] font-mono bg-white border border-hairline p-3 overflow-x-auto whitespace-pre text-charcoal leading-relaxed">${escapeHtml(sqlSchema)}</pre>
+        </div>
       `;
-      return renderAppShell('Definições', 'Preferências do workspace.', body);
+      return renderAppShell('Definições', 'Preferências do workspace, Supabase e esquema SQL.', body);
     }
 
     function handleSaveSettings(e) {
@@ -1720,30 +1554,27 @@
       state.session.workspace.store_currency = f.store_currency.value;
       state.session.workspace.default_low_stock_threshold = parseInt(f.min_stock.value, 10) || 5;
       state.session.workspace.allow_negative_stock = f.allow_neg.checked;
-      saveState();
-      showToast('Definições guardadas.', 'success');
-      render();
+      saveState(); showToast('Definições guardadas.', 'success'); render();
+    }
+
+    function handleSaveSupabase(e) {
+      e.preventDefault();
+      const f = e.target;
+      state.supabase.url = f.sb_url.value.trim();
+      state.supabase.anonKey = f.sb_key.value.trim();
+      state.supabase.connected = Boolean(state.supabase.url && state.supabase.anonKey);
+      saveState(); showToast('Credenciais Supabase guardadas.', 'success'); render();
     }
 
     function renderAdminPage() {
       const body = `
         <div class="w-full overflow-x-auto border border-hairline bg-white mb-6">
-          <table class="w-full min-w-[600px] text-left text-xs">
-            <thead><tr class="bg-surface border-b border-hairline text-[10px] uppercase text-muted"><th class="p-3">Empresa</th><th class="p-3">Proprietário</th><th class="p-3">Subscrição</th><th class="p-3">Ref. / TX</th><th class="p-3 text-right">Ações</th></tr></thead>
+          <table class="w-full min-w-[540px] text-left text-xs">
+            <thead><tr class="bg-surface border-b border-hairline text-[10px] uppercase text-muted"><th class="p-3">Armazém</th><th class="p-3">Proprietário</th><th class="p-3">Estado</th><th class="p-3 text-right">Ações</th></tr></thead>
             <tbody class="divide-y divide-hairline">
               ${state.workspaces.map(ws => {
                 const owner = state.users.find(u => u.id === ws.owner_id);
-                const sub = state.subscriptions.find(s => s.workspace_id === ws.id);
-                return `<tr>
-                  <td class="p-3 font-bold">${escapeHtml(ws.business_name)}</td>
-                  <td class="p-3 text-slate">${escapeHtml(owner?.email || '')}</td>
-                  <td class="p-3 uppercase font-mono">${escapeHtml(sub?.status || 'inactive')}</td>
-                  <td class="p-3 font-mono text-[11px]">${escapeHtml(sub?.transaction_id || '—')}</td>
-                  <td class="p-3 text-right space-x-2">
-                    ${sub?.status !== 'active' ? `<button onclick="adminVerifySubscription('${ws.id}')" class="bg-ink text-white text-[10px] uppercase px-2.5 py-1">Verificar &amp; Ativar</button>` : ''}
-                    <button onclick="adminToggleSuspension('${ws.id}')" class="border border-hairline text-[10px] uppercase px-2.5 py-1">${ws.account_status === 'active' ? 'Suspender' : 'Reativar'}</button>
-                  </td>
-                </tr>`;
+                return `<tr><td class="p-3 font-bold">${escapeHtml(ws.business_name)}</td><td class="p-3 text-slate">${escapeHtml(owner?.email || '')}</td><td class="p-3 uppercase font-mono">${escapeHtml(ws.account_status)}</td><td class="p-3 text-right"><button onclick="adminToggleSuspension('${ws.id}')" class="border border-hairline text-[10px] uppercase px-2.5 py-1">${ws.account_status === 'active' ? 'Suspender' : 'Reativar'}</button></td></tr>`;
               }).join('')}
             </tbody>
           </table>
@@ -1755,11 +1586,19 @@
           </div>
         </div>
       `;
-      return renderAppShell('Administração', 'Gestão de workspaces e verificação de referências Multicaixa.', body);
+      return renderAppShell('Administração', 'Gestão de armazéns e registos de auditoria.', body);
+    }
+
+    function adminToggleSuspension(targetWsId) {
+      const ws = state.workspaces.find(w => w.id === targetWsId);
+      if (!ws) return;
+      ws.account_status = ws.account_status === 'active' ? 'suspended' : 'active';
+      logAudit(`ADMIN_TOGGLED_WS: ${targetWsId} -> ${ws.account_status}`);
+      saveState(); showToast(`Conta alterada para: ${ws.account_status}`, 'neutral'); render();
     }
 
     // =========================================================================
-    // 11. MASTER RENDERER WITH ERROR BOUNDARY
+    // 10. MASTER RENDERER WITH ERROR BOUNDARY
     // =========================================================================
     function render() {
       const root = document.getElementById('app-root');
@@ -1767,12 +1606,16 @@
       try {
         switch (state.route) {
           case 'home': root.innerHTML = renderHomePage(); break;
+          case 'about':
+            root.innerHTML = state.session
+              ? renderAppShell('Sobre Nós', 'Valores, objetivo, benefícios e contexto angolano do Meu Armazém.', renderAboutContent())
+              : renderAboutPage();
+            break;
           case 'features': root.innerHTML = renderFeaturesPage(); break;
           case 'how-it-works': root.innerHTML = renderHowItWorksPage(); break;
           case 'contact': root.innerHTML = renderContactPage(); break;
           case 'login': root.innerHTML = renderLoginPage(); break;
           case 'signup': root.innerHTML = renderSignupPage(); break;
-          case 'billing': root.innerHTML = renderBillingPage(); break;
           case 'dashboard': root.innerHTML = renderDashboardPage(); break;
           case 'products': root.innerHTML = renderProductsPage(); break;
           case 'inventory': root.innerHTML = renderInventoryPage(); break;
@@ -1799,7 +1642,6 @@
       }
     }
 
-    // Immediate safe bootstrap
     (function bootstrap() {
       try {
         loadState();
@@ -1808,7 +1650,7 @@
         console.error('Bootstrap error:', err);
         const root = document.getElementById('app-root');
         if (root) {
-          root.innerHTML = `<div style="padding:32px;text-align:center;font-family:sans-serif;"><p>Erro ao iniciar o StockFlow: ${escapeHtml(err.message)}</p></div>`;
+          root.innerHTML = `<div style="padding:32px;text-align:center;font-family:sans-serif;"><p>Erro ao iniciar o Meu Armazém: ${escapeHtml(err.message)}</p></div>`;
         }
       }
     })();
