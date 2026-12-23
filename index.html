@@ -93,6 +93,13 @@
     // =========================================================================
     const STORAGE_KEY = 'meu_armazem_v2_state';
 
+    const DEFAULT_SUPABASE_CONFIG = {
+      rawUrl: 'https://afkipgyudjnyrmiuzkpc.supabase.co/rest/v1/',
+      baseUrl: 'https://afkipgyudjnyrmiuzkpc.supabase.co',
+      restUrl: 'https://afkipgyudjnyrmiuzkpc.supabase.co/rest/v1',
+      anonKey: 'sb_publishable_zGv8kRJJSs4cod7mcLkBdw_JiV_vCpQ'
+    };
+
     const PROTECTED_ROUTES = [
       'dashboard', 'products', 'inventory', 'movements',
       'sales', 'purchases', 'suppliers', 'customers',
@@ -226,9 +233,13 @@
         movementDate: ''
       },
       supabase: {
-        url: '',
-        anonKey: '',
-        connected: false
+        url: DEFAULT_SUPABASE_CONFIG.rawUrl,
+        anonKey: DEFAULT_SUPABASE_CONFIG.anonKey,
+        connected: false,
+        syncing: false,
+        lastSyncAt: null,
+        lastError: null,
+        tableMode: 'app_state'
       },
       users: [],
       workspaces: [],
@@ -255,7 +266,7 @@
         {
           id: adminId,
           full_name: 'Administrador Demo',
-          email: 'admin@meuarmazem.ao',
+          email: 'admin@meuartmazem.pt',
           password_hash: 'armazem123',
           is_platform_admin: true,
           created_at: daysAgo(30)
@@ -268,7 +279,7 @@
           owner_id: adminId,
           business_name: 'Meu Armazém Central',
           address: 'Av. Marginal, Luanda',
-          contact_email: 'admin@meuarmazem.ao',
+          contact_email: 'admin@meuartmazem.pt',
           contact_phone: '+244 927 800 558',
           store_currency: 'AOA',
           timezone: 'Africa/Luanda',
@@ -347,7 +358,7 @@
       ];
 
       state.teamMembers = [
-        { id: 'tm_1', workspace_id: wsId, user_id: adminId, name: 'Administrador Demo', email: 'admin@meuarmazem.ao', role: 'owner' }
+        { id: 'tm_1', workspace_id: wsId, user_id: adminId, name: 'Administrador Demo', email: 'admin@meuartmazem.pt', role: 'owner' }
       ];
 
       state.auditLogs = [
@@ -358,7 +369,14 @@
     function saveState() {
       try {
         const snapshot = {
-          supabase: state.supabase,
+          supabase: {
+            url: state.supabase.url,
+            anonKey: state.supabase.anonKey,
+            connected: state.supabase.connected,
+            lastSyncAt: state.supabase.lastSyncAt,
+            lastError: state.supabase.lastError,
+            tableMode: state.supabase.tableMode
+          },
           users: state.users,
           workspaces: state.workspaces,
           categories: state.categories,
@@ -379,6 +397,149 @@
       }
     }
 
+    function normalizeSupabaseEndpoints(rawUrl) {
+      const cleaned = String(rawUrl || DEFAULT_SUPABASE_CONFIG.rawUrl).trim().replace(/\/+$/, '');
+      if (!cleaned) {
+        return {
+          rawUrl: DEFAULT_SUPABASE_CONFIG.rawUrl,
+          baseUrl: DEFAULT_SUPABASE_CONFIG.baseUrl,
+          restUrl: DEFAULT_SUPABASE_CONFIG.restUrl
+        };
+      }
+      const restUrl = cleaned.endsWith('/rest/v1') ? cleaned : `${cleaned}/rest/v1`;
+      const baseUrl = cleaned.replace(/\/rest\/v1$/i, '');
+      return { rawUrl: rawUrl.trim(), baseUrl, restUrl };
+    }
+
+    function buildSupabaseHeaders(extra = {}) {
+      const key = (state.supabase.anonKey || DEFAULT_SUPABASE_CONFIG.anonKey).trim();
+      return {
+        apikey: key,
+        Authorization: `Bearer ${key}`,
+        'Content-Type': 'application/json',
+        ...extra
+      };
+    }
+
+    function buildStateSnapshotForCloud() {
+      return {
+        users: state.users,
+        workspaces: state.workspaces,
+        categories: state.categories,
+        suppliers: state.suppliers,
+        customers: state.customers,
+        products: state.products,
+        variants: state.variants,
+        purchases: state.purchases,
+        sales: state.sales,
+        movements: state.movements,
+        teamMembers: state.teamMembers,
+        auditLogs: state.auditLogs,
+        updated_at: new Date().toISOString()
+      };
+    }
+
+    function applyCloudSnapshot(snapshot) {
+      if (!snapshot || typeof snapshot !== 'object') return false;
+      const keys = [
+        'users', 'workspaces', 'categories', 'suppliers', 'customers',
+        'products', 'variants', 'purchases', 'sales', 'movements',
+        'teamMembers', 'auditLogs'
+      ];
+      let applied = false;
+      keys.forEach(k => {
+        if (Array.isArray(snapshot[k])) {
+          state[k] = snapshot[k];
+          applied = true;
+        }
+      });
+      if (applied && state.session?.user?.id) {
+        const u = state.users.find(x => x.id === state.session.user.id);
+        if (u) {
+          const ws = state.workspaces.find(w => w.owner_id === u.id) || state.workspaces[0];
+          state.session = { user: { id: u.id, email: u.email }, profile: u, workspace: ws };
+        }
+      }
+      return applied;
+    }
+
+    async function pushToSupabase(silent = false) {
+      const endpoints = normalizeSupabaseEndpoints(state.supabase.url);
+      const workspaceKey = wsId() || state.workspaces[0]?.id || 'ws_meu_armazem';
+      state.supabase.syncing = true;
+      state.supabase.lastError = null;
+      if (!silent) render();
+
+      try {
+        const payload = [{
+          workspace_id: workspaceKey,
+          snapshot: buildStateSnapshotForCloud(),
+          updated_at: new Date().toISOString()
+        }];
+        const res = await fetch(`${endpoints.restUrl}/meu_armazem_state?on_conflict=workspace_id`, {
+          method: 'POST',
+          headers: buildSupabaseHeaders({ Prefer: 'resolution=merge-duplicates,return=minimal' }),
+          body: JSON.stringify(payload)
+        });
+        if (!res.ok) {
+          const errText = await res.text().catch(() => '');
+          throw new Error(`HTTP ${res.status}: ${errText || 'Falha ao enviar estado para o Supabase.'}`);
+        }
+        state.supabase.connected = true;
+        state.supabase.lastSyncAt = new Date().toISOString();
+        state.supabase.lastError = null;
+        logAudit('SUPABASE_PUSH_OK');
+        saveState();
+        if (!silent) showToast('Dados sincronizados para o Supabase.', 'success');
+      } catch (err) {
+        state.supabase.connected = false;
+        state.supabase.lastError = err.message || 'Erro de ligação ao Supabase.';
+        saveState();
+        if (!silent) showToast(`Sincronização local mantida: ${state.supabase.lastError}`, 'error');
+      } finally {
+        state.supabase.syncing = false;
+        render();
+      }
+    }
+
+    async function pullFromSupabase(silent = false) {
+      const endpoints = normalizeSupabaseEndpoints(state.supabase.url);
+      const workspaceKey = wsId() || state.workspaces[0]?.id || 'ws_meu_armazem';
+      state.supabase.syncing = true;
+      state.supabase.lastError = null;
+      if (!silent) render();
+
+      try {
+        const query = `${endpoints.restUrl}/meu_armazem_state?workspace_id=eq.${encodeURIComponent(workspaceKey)}&select=snapshot,updated_at&limit=1`;
+        const res = await fetch(query, {
+          method: 'GET',
+          headers: buildSupabaseHeaders()
+        });
+        if (!res.ok) {
+          const errText = await res.text().catch(() => '');
+          throw new Error(`HTTP ${res.status}: ${errText || 'Falha ao ler estado do Supabase.'}`);
+        }
+        const rows = await res.json();
+        state.supabase.connected = true;
+        state.supabase.lastSyncAt = new Date().toISOString();
+        state.supabase.lastError = null;
+        if (Array.isArray(rows) && rows.length > 0 && applyCloudSnapshot(rows[0].snapshot)) {
+          saveState();
+          if (!silent) showToast('Dados carregados do Supabase.', 'success');
+        } else if (!silent) {
+          showToast('Ligação ao Supabase ativa (sem registo remoto ainda).', 'neutral');
+        }
+      } catch (err) {
+        state.supabase.connected = false;
+        state.supabase.lastError = err.message || 'Erro ao consultar Supabase.';
+        saveState();
+        if (!silent) showToast(`Offline / fallback local: ${state.supabase.lastError}`, 'error');
+      } finally {
+        state.supabase.syncing = false;
+        render();
+      }
+    }
+
     function loadState() {
       try {
         const raw = localStorage.getItem(STORAGE_KEY);
@@ -392,7 +553,12 @@
           return;
         }
         if (parsed.supabase && typeof parsed.supabase === 'object') {
-          state.supabase = { ...state.supabase, ...parsed.supabase };
+          state.supabase = {
+            ...state.supabase,
+            ...parsed.supabase,
+            url: parsed.supabase.url || DEFAULT_SUPABASE_CONFIG.rawUrl,
+            anonKey: parsed.supabase.anonKey || DEFAULT_SUPABASE_CONFIG.anonKey
+          };
         }
         [
           'users', 'workspaces', 'categories', 'suppliers', 'customers',
@@ -578,7 +744,7 @@
     }
 
     function loginAsDemoAdmin() {
-      const admin = state.users.find(u => u.email === 'admin@meuarmazem.ao') || state.users[0];
+      const admin = state.users.find(u => u.email === 'admin@meuartmazem.pt') || state.users.find(u => u.email === 'admin@meuarmazem.ao') || state.users[0];
       if (!admin) return;
       const ws = state.workspaces.find(w => w.owner_id === admin.id) || state.workspaces[0];
       state.session = { user: { id: admin.id, email: admin.email }, profile: admin, workspace: ws };
@@ -967,7 +1133,7 @@
             </form>
             <div class="mt-4 pt-4 border-t border-hairline">
               <button onclick="loginAsDemoAdmin()" class="w-full border border-ink text-ink text-xs font-semibold uppercase tracking-wider py-3 hover:bg-surface">Explorar Demo (Admin)</button>
-              <p class="text-[11px] text-muted text-center mt-2">Demo: admin@meuarmazem.ao / armazem123</p>
+              <p class="text-[11px] text-muted text-center mt-2">Demo: admin@meuartmazem.pt / armazem123</p>
             </div>
             <p class="text-xs text-slate text-center mt-5">Não tem conta? <button onclick="navigate('signup')" class="text-ink font-semibold underline">Criar Conta</button></p>
           </div>
@@ -1508,13 +1674,29 @@
 
     function renderSettingsPage() {
       const ws = state.session.workspace;
+      const endpoints = normalizeSupabaseEndpoints(state.supabase.url);
+      const statusBadge = state.supabase.syncing
+        ? '<span class="text-[10px] font-mono uppercase px-2 py-0.5 border border-ink bg-surface text-ink">A sincronizar...</span>'
+        : state.supabase.connected
+          ? '<span class="text-[10px] font-mono uppercase px-2 py-0.5 border border-ink bg-ink text-white">Supabase Online</span>'
+          : '<span class="text-[10px] font-mono uppercase px-2 py-0.5 border border-hairline bg-surface text-slate">Local / Offline</span>';
+
       const sqlSchema = [
-        '-- Meu Armazém: Schema base PostgreSQL / Supabase (sem cobrança)',
-        'create table if not exists workspaces (id uuid primary key default gen_random_uuid(), business_name text not null, store_currency text default \'AOA\', default_low_stock_threshold int default 5, allow_negative_stock boolean default false, account_status text default \'active\');',
-        'create table if not exists products (id uuid primary key default gen_random_uuid(), workspace_id uuid references workspaces(id) on delete cascade, name text not null, base_sku text not null, archived boolean default false);',
-        'create table if not exists variants (id uuid primary key default gen_random_uuid(), workspace_id uuid references workspaces(id) on delete cascade, product_id uuid references products(id) on delete cascade, sku text unique not null, stock_quantity int default 0, purchase_price numeric(12,2) default 0, selling_price numeric(12,2) default 0, min_stock_level int default 5);',
-        'create table if not exists stock_movements (id uuid primary key default gen_random_uuid(), workspace_id uuid references workspaces(id) on delete cascade, variant_id uuid references variants(id), movement_type text not null, quantity_delta int not null, balance_after int not null, reason text, created_at timestamptz default now());',
-        'alter table workspaces enable row level security; alter table products enable row level security; alter table variants enable row level security; alter table stock_movements enable row level security;'
+        '-- Meu Armazém: Tabela de sincronização + tabelas base Supabase',
+        'create table if not exists public.meu_armazem_state (',
+        '  workspace_id text primary key,',
+        '  snapshot jsonb not null default \'{}\'::jsonb,',
+        '  updated_at timestamptz not null default now()',
+        ');',
+        'alter table public.meu_armazem_state enable row level security;',
+        'drop policy if exists "meu_armazem_state_anon_all" on public.meu_armazem_state;',
+        'create policy "meu_armazem_state_anon_all" on public.meu_armazem_state',
+        '  for all to anon, authenticated using (true) with check (true);',
+        '',
+        'create table if not exists public.workspaces (id uuid primary key default gen_random_uuid(), business_name text not null, store_currency text default \'AOA\', default_low_stock_threshold int default 5, allow_negative_stock boolean default false, account_status text default \'active\');',
+        'create table if not exists public.products (id uuid primary key default gen_random_uuid(), workspace_id uuid references public.workspaces(id) on delete cascade, name text not null, base_sku text not null, archived boolean default false);',
+        'create table if not exists public.variants (id uuid primary key default gen_random_uuid(), workspace_id uuid references public.workspaces(id) on delete cascade, product_id uuid references public.products(id) on delete cascade, sku text unique not null, stock_quantity int default 0, purchase_price numeric(12,2) default 0, selling_price numeric(12,2) default 0, min_stock_level int default 5);',
+        'create table if not exists public.stock_movements (id uuid primary key default gen_random_uuid(), workspace_id uuid references public.workspaces(id) on delete cascade, variant_id uuid references public.variants(id), movement_type text not null, quantity_delta int not null, balance_after int not null, reason text, created_at timestamptz default now());'
       ].join('\n');
 
       const body = `
@@ -1529,10 +1711,25 @@
           </form>
 
           <form onsubmit="handleSaveSupabase(event)" class="lg:col-span-6 min-w-0 border border-hairline p-5 bg-white space-y-4">
-            <h3 class="text-sm font-bold text-ink">Configuração Supabase (Opcional)</h3>
-            <div><label class="block text-[11px] font-semibold uppercase mb-1">Project URL</label><input type="url" name="sb_url" value="${escapeHtml(state.supabase.url)}" placeholder="https://xyz.supabase.co" class="w-full border border-hairline px-3 py-2 text-sm font-mono" /></div>
-            <div><label class="block text-[11px] font-semibold uppercase mb-1">Anon Key</label><input type="text" name="sb_key" value="${escapeHtml(state.supabase.anonKey)}" placeholder="eyJ..." class="w-full border border-hairline px-3 py-2 text-sm font-mono" /></div>
-            <button type="submit" class="border border-ink text-ink text-xs font-semibold uppercase px-6 py-3 hover:bg-ink hover:text-white">Guardar Credenciais</button>
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <h3 class="text-sm font-bold text-ink">Supabase &amp; Sincronização</h3>
+              ${statusBadge}
+            </div>
+            <div class="text-[11px] font-mono text-muted bg-surface border border-hairline p-2.5 break-all">
+              Base SDK: ${escapeHtml(endpoints.baseUrl)}<br/>
+              REST: ${escapeHtml(endpoints.restUrl)}
+            </div>
+            <div><label class="block text-[11px] font-semibold uppercase mb-1">Project URL / REST URL</label><input type="url" name="sb_url" value="${escapeHtml(state.supabase.url)}" placeholder="https://afkipgyudjnyrmiuzkpc.supabase.co/rest/v1/" class="w-full border border-hairline px-3 py-2 text-sm font-mono" /></div>
+            <div><label class="block text-[11px] font-semibold uppercase mb-1">Publishable / Anon Key</label><input type="text" name="sb_key" value="${escapeHtml(state.supabase.anonKey)}" placeholder="sb_publishable_..." class="w-full border border-hairline px-3 py-2 text-sm font-mono" /></div>
+            <div class="flex flex-wrap gap-2">
+              <button type="submit" class="border border-ink text-ink text-xs font-semibold uppercase px-4 py-2.5 hover:bg-ink hover:text-white">Guardar</button>
+              <button type="button" onclick="pushToSupabase(false)" class="bg-ink text-white text-xs font-semibold uppercase px-4 py-2.5 hover:bg-charcoal">Enviar (Push)</button>
+              <button type="button" onclick="pullFromSupabase(false)" class="border border-hairline text-ink text-xs font-semibold uppercase px-4 py-2.5 hover:bg-surface">Puxar (Pull)</button>
+            </div>
+            <p class="text-[11px] text-muted">
+              Última sincronização: <span class="font-mono">${state.supabase.lastSyncAt ? formatDate(state.supabase.lastSyncAt, true) : 'Ainda não executada'}</span>
+              ${state.supabase.lastError ? `<br/><span class="text-red-900 font-mono break-all">${escapeHtml(state.supabase.lastError)}</span>` : ''}
+            </p>
           </form>
         </div>
 
@@ -1545,6 +1742,30 @@
         </div>
       `;
       return renderAppShell('Definições', 'Preferências do workspace, Supabase e esquema SQL.', body);
+    }
+
+    function handleSaveSettings(e) {
+      e.preventDefault();
+      const f = e.target;
+      state.session.workspace.business_name = f.business_name.value.trim();
+      state.session.workspace.store_currency = f.store_currency.value;
+      state.session.workspace.default_low_stock_threshold = parseInt(f.min_stock.value, 10) || 5;
+      state.session.workspace.allow_negative_stock = f.allow_neg.checked;
+      saveState();
+      pushToSupabase(true);
+      showToast('Definições guardadas.', 'success');
+      render();
+    }
+
+    function handleSaveSupabase(e) {
+      e.preventDefault();
+      const f = e.target;
+      const endpoints = normalizeSupabaseEndpoints(f.sb_url.value);
+      state.supabase.url = endpoints.rawUrl || DEFAULT_SUPABASE_CONFIG.rawUrl;
+      state.supabase.anonKey = f.sb_key.value.trim() || DEFAULT_SUPABASE_CONFIG.anonKey;
+      state.supabase.lastError = null;
+      saveState();
+      pullFromSupabase(false);
     }
 
     function handleSaveSettings(e) {
@@ -1646,6 +1867,9 @@
       try {
         loadState();
         render();
+        if (state.session) {
+          pullFromSupabase(true);
+        }
       } catch (err) {
         console.error('Bootstrap error:', err);
         const root = document.getElementById('app-root');
